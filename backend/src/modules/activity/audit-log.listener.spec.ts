@@ -45,6 +45,12 @@ describe('AuditLogListener', () => {
     expect(prisma.auditLog.createMany).not.toHaveBeenCalled();
   });
 
+  it('does not record a reorder inside a column: it is noise in the feed', async () => {
+    await listener.record({ ...event, type: 'task.moved' });
+
+    expect(prisma.auditLog.createMany).not.toHaveBeenCalled();
+  });
+
   it('lets a database failure out so that the outbox retries the event', async () => {
     prisma.auditLog.createMany.mockRejectedValue(new Error('db down'));
 

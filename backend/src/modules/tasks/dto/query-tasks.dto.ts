@@ -1,6 +1,7 @@
-import { TaskStatus } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { TaskPriority, TaskStatus, TaskType } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -16,6 +17,9 @@ export const TASK_SORT_FIELDS = [
   'createdAt',
   'updatedAt',
   'name',
+  'priority',
+  'dueDate',
+  'position',
   'relevance',
 ] as const;
 
@@ -23,6 +27,20 @@ export class QueryTasksDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(TaskStatus)
   status?: TaskStatus;
+
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
+
+  @IsOptional()
+  @IsEnum(TaskType)
+  type?: TaskType;
+
+  /** Only tasks that are past their due date and not done. */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  overdue?: boolean;
 
   @IsOptional()
   @Type(() => Number)

@@ -20,6 +20,8 @@ export class AuditLogListener {
   async record(event: DeliveredDomainEvent): Promise<void> {
     // A deleted project takes its log with it (cascade): there is nothing left to attach the row to.
     if (event.type === 'project.deleted') return;
+    // Reordering a column is noise in a feed of what people did.
+    if (event.type === 'task.moved') return;
 
     await this.prisma.auditLog.createMany({
       data: [

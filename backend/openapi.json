@@ -785,6 +785,42 @@
             }
           },
           {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "URGENT"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TASK",
+                "BUG",
+                "STORY"
+              ]
+            }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "description": "Only tasks that are past their due date and not done.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "assigneeId",
             "required": false,
             "in": "query",
@@ -830,6 +866,9 @@
                 "createdAt",
                 "updatedAt",
                 "name",
+                "priority",
+                "dueDate",
+                "position",
                 "relevance"
               ]
             }
@@ -918,6 +957,42 @@
             }
           },
           {
+            "name": "priority",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "LOW",
+                "MEDIUM",
+                "HIGH",
+                "URGENT"
+              ]
+            }
+          },
+          {
+            "name": "type",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "TASK",
+                "BUG",
+                "STORY"
+              ]
+            }
+          },
+          {
+            "name": "overdue",
+            "required": false,
+            "in": "query",
+            "description": "Only tasks that are past their due date and not done.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "assigneeId",
             "required": false,
             "in": "query",
@@ -963,6 +1038,9 @@
                 "createdAt",
                 "updatedAt",
                 "name",
+                "priority",
+                "dueDate",
+                "position",
                 "relevance"
               ]
             }
@@ -1168,6 +1246,52 @@
           }
         ],
         "summary": "Only the author or the project owner.",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{id}/move": {
+      "post": {
+        "operationId": "TasksController_move",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTaskDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Moves a card to a column and a place in it (drag and drop on the board). Any member may do it.",
         "tags": [
           "tasks"
         ]
@@ -2605,6 +2729,33 @@
               "IN_PROGRESS"
             ]
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "TASK",
+              "BUG",
+              "STORY"
+            ]
+          },
+          "dueDate": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the task has no due date."
+          },
+          "position": {
+            "type": "number",
+            "description": "Order inside a board column (ascending)."
+          },
           "version": {
             "type": "number",
             "description": "Send it back with every update (optimistic concurrency)."
@@ -2646,6 +2797,10 @@
           "name",
           "description",
           "status",
+          "priority",
+          "type",
+          "dueDate",
+          "position",
           "version",
           "projectId",
           "createdById",
@@ -2693,6 +2848,30 @@
               "TODO",
               "IN_PROGRESS"
             ]
+          },
+          "priority": {
+            "type": "string",
+            "description": "Defaults to MEDIUM.",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "Defaults to TASK.",
+            "enum": [
+              "TASK",
+              "BUG",
+              "STORY"
+            ]
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "An ISO 8601 date or date-time. On update, `null` clears the due date."
           },
           "assigneeIds": {
             "description": "User ids; every assignee must be the owner or a member of the project.",
@@ -2753,6 +2932,33 @@
             ],
             "type": "string"
           },
+          "priority": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "TASK",
+              "BUG",
+              "STORY"
+            ],
+            "type": "string"
+          },
+          "dueDate": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "Null when the task has no due date."
+          },
+          "position": {
+            "type": "number",
+            "description": "Order inside a board column (ascending)."
+          },
           "version": {
             "type": "number",
             "description": "Send it back with every update (optimistic concurrency)."
@@ -2806,6 +3012,10 @@
           "name",
           "description",
           "status",
+          "priority",
+          "type",
+          "dueDate",
+          "position",
           "version",
           "projectId",
           "createdById",
@@ -2838,6 +3048,30 @@
             ],
             "type": "string"
           },
+          "priority": {
+            "description": "Defaults to MEDIUM.",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "Defaults to TASK.",
+            "enum": [
+              "TASK",
+              "BUG",
+              "STORY"
+            ],
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "An ISO 8601 date or date-time. On update, `null` clears the due date."
+          },
           "assigneeIds": {
             "description": "User ids; every assignee must be the owner or a member of the project.",
             "uniqueItems": true,
@@ -2859,6 +3093,33 @@
           "version": {
             "type": "number",
             "minimum": 1
+          }
+        },
+        "required": [
+          "version"
+        ]
+      },
+      "MoveTaskDto": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number",
+            "description": "The version the client based the move on (optimistic concurrency, like an update).",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "description": "The target column. Defaults to the task's current status.",
+            "enum": [
+              "DONE",
+              "TODO",
+              "IN_PROGRESS"
+            ]
+          },
+          "afterId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Place the task right after this task of the target column; `null` or omitted puts it at the top."
           }
         },
         "required": [

@@ -20,6 +20,7 @@ import {
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/types/authenticated-user.type';
 import { CreateTaskDto } from './dto/create-task.dto';
+import { MoveTaskDto } from './dto/move-task.dto';
 import { QueryTasksDto } from './dto/query-tasks.dto';
 import { TaskDetailsDto, TaskPageDto } from './dto/task-response.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -76,6 +77,18 @@ export class TasksController {
     @Body() dto: UpdateTaskDto,
   ) {
     return this.tasks.update(user.id, id, dto);
+  }
+
+  /** Moves a card to a column and a place in it (drag and drop on the board). Any member may do it. */
+  @ApiOkResponse({ type: TaskDetailsDto })
+  @Post('tasks/:id/move')
+  @HttpCode(200)
+  move(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: MoveTaskDto,
+  ) {
+    return this.tasks.move(user.id, id, dto);
   }
 
   /** Only the author or the project owner. */

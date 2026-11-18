@@ -8,6 +8,8 @@ export type DomainEventType =
   | 'member.removed'
   | 'task.created'
   | 'task.updated'
+  /** Reordered inside a column: reaches other browsers, but is not written to the activity feed. */
+  | 'task.moved'
   | 'task.deleted'
   | 'comment.created'
   | 'comment.updated'

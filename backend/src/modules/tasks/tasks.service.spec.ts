@@ -23,6 +23,10 @@ function taskRow(overrides: Record<string, unknown> = {}) {
     name: 'T',
     description: null,
     status: 'TODO',
+    priority: 'MEDIUM',
+    type: 'TASK',
+    dueDate: null,
+    position: 1024,
     version: 1,
     projectId: 3,
     createdById: 1,
@@ -49,6 +53,9 @@ describe('TasksService', () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
+    prisma.task.aggregate.mockResolvedValue({
+      _max: { position: null },
+    } as never);
     // No comments anywhere unless a test says otherwise.
     (prisma.comment.groupBy as unknown as Mock).mockResolvedValue([] as never);
     assertAccess.mockReset().mockResolvedValue({ id: 3, ownerId: 1 });
@@ -291,6 +298,9 @@ describe('TasksService', () => {
         name: 'T',
         description: null,
         status: 'TODO',
+        priority: 'MEDIUM',
+        type: 'TASK',
+        dueDate: null,
         projectId: 3,
         createdById: 1,
         assignees: [],
@@ -418,6 +428,9 @@ describe('TasksService', () => {
       name: 'T',
       description: null,
       status: 'TODO',
+      priority: 'MEDIUM',
+      type: 'TASK',
+      dueDate: null,
       projectId: 3,
       createdById: 1,
       assignees: [{ userId: 5 }],
@@ -514,7 +527,12 @@ describe('TasksService', () => {
         projectId: 3,
         entityType: 'Task',
         entityId: 11,
-        data: { name: 'New one', status: 'IN_PROGRESS', assigneeIds: [5] },
+        data: {
+          name: 'New one',
+          status: 'IN_PROGRESS',
+          priority: 'MEDIUM',
+          assigneeIds: [5],
+        },
       });
     });
 
@@ -671,6 +689,330 @@ describe('TasksService', () => {
       await expect(service.remove(1, 1)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('task fields', () => {
+    it('stores priority, type and due date on create and puts the task at the bottom of its column', async () => {
+      prisma.task.aggregate.mockResolvedValue({
+        _max: { position: 3072 },
+      } as never);
+      prisma.task.create.mockResolvedValue(taskRow() as never);
+
+      await service.create(1, 3, {
+        name: 'T',
+        priority: 'URGENT',
+        type: 'BUG',
+        dueDate: '2026-12-24T00:00:00.000Z',
+      });
+
+      expect(prisma.task.aggregate.mock.calls[0][0].where).toEqual({
+        projectId: 3,
+        status: 'TODO',
+      });
+      expect(prisma.task.create.mock.calls[0][0].data).toMatchObject({
+        priority: 'URGENT',
+        type: 'BUG',
+        dueDate: new Date('2026-12-24T00:00:00.000Z'),
+        position: 3072 + 1024,
+      });
+    });
+
+    it('starts an empty column at one step', async () => {
+      prisma.task.create.mockResolvedValue(taskRow() as never);
+
+      await service.create(1, 3, { name: 'T' });
+
+      expect(prisma.task.create.mock.calls[0][0].data).toMatchObject({
+        position: 1024,
+      });
+    });
+
+    it('clears the due date when null is sent and leaves it alone when omitted', async () => {
+      prisma.task.findFirst.mockResolvedValue({
+        id: 1,
+        name: 'T',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        type: 'TASK',
+        dueDate: date,
+        projectId: 3,
+        createdById: 1,
+        assignees: [],
+        tags: [],
+        project: { ownerId: 1 },
+      } as never);
+      prisma.task.update.mockResolvedValue(taskRow() as never);
+
+      await service.update(1, 1, { version: 1, dueDate: null });
+      await service.update(1, 1, { version: 1, name: 'X' });
+
+      expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
+        dueDate: null,
+      });
+      expect(prisma.task.update.mock.calls[1][0].data.dueDate).toBeUndefined();
+    });
+
+    it('moves a task to the bottom of the new column when an update changes its status', async () => {
+      prisma.task.findFirst.mockResolvedValue({
+        id: 1,
+        name: 'T',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        type: 'TASK',
+        dueDate: null,
+        projectId: 3,
+        createdById: 1,
+        assignees: [],
+        tags: [],
+        project: { ownerId: 1 },
+      } as never);
+      prisma.task.aggregate.mockResolvedValue({
+        _max: { position: 5120 },
+      } as never);
+      prisma.task.update.mockResolvedValue(
+        taskRow({ status: 'DONE' }) as never,
+      );
+
+      await service.update(1, 1, { version: 1, status: 'DONE' });
+
+      expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
+        status: 'DONE',
+        position: 6144,
+      });
+    });
+
+    it('names the new fields in the activity of an update', async () => {
+      prisma.task.findFirst.mockResolvedValue({
+        id: 1,
+        name: 'T',
+        description: null,
+        status: 'TODO',
+        priority: 'MEDIUM',
+        type: 'TASK',
+        dueDate: null,
+        projectId: 3,
+        createdById: 1,
+        assignees: [{ userId: 5 }],
+        tags: [{ id: 6 }],
+        project: { ownerId: 1 },
+      } as never);
+      prisma.task.update.mockResolvedValue(
+        taskRow({ priority: 'HIGH', type: 'BUG', dueDate: date }) as never,
+      );
+
+      await service.update(1, 1, { version: 1, priority: 'HIGH' });
+
+      expect(publish.mock.calls[0][0].data.changed).toEqual([
+        'priority',
+        'type',
+        'dueDate',
+      ]);
+    });
+
+    it('filters by priority, type and overdue (open tasks past their due date)', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      await service.list(
+        1,
+        query({ priority: 'HIGH', type: 'BUG', overdue: true }),
+      );
+
+      const where = prisma.task.findMany.mock.calls[0][0]?.where;
+      expect(where).toMatchObject({
+        priority: 'HIGH',
+        type: 'BUG',
+        status: { not: 'DONE' },
+      });
+      expect(where?.dueDate).toEqual({ lt: expect.any(Date) });
+    });
+
+    it('sorts tasks without a due date last in both directions', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      await service.list(1, query({ sortBy: 'dueDate', order: 'asc' }));
+      await service.list(1, query({ sortBy: 'dueDate', order: 'desc' }));
+
+      expect(prisma.task.findMany.mock.calls[0][0]?.orderBy).toEqual([
+        { dueDate: { sort: 'asc', nulls: 'last' } },
+        { id: 'desc' },
+      ]);
+      expect(prisma.task.findMany.mock.calls[1][0]?.orderBy).toEqual([
+        { dueDate: { sort: 'desc', nulls: 'last' } },
+        { id: 'desc' },
+      ]);
+    });
+  });
+
+  describe('move', () => {
+    const before = (status = 'TODO') =>
+      ({
+        id: 1,
+        name: 'T',
+        description: null,
+        status,
+        priority: 'MEDIUM',
+        type: 'TASK',
+        dueDate: null,
+        projectId: 3,
+        createdById: 1,
+        assignees: [],
+        tags: [],
+        project: { ownerId: 1 },
+      }) as never;
+
+    /** The task of the access check first, then the lookups the move makes inside the column. */
+    function column(...lookups: ({ position: number } | null)[]) {
+      prisma.task.findFirst.mockResolvedValueOnce(before());
+      for (const lookup of lookups) {
+        prisma.task.findFirst.mockResolvedValueOnce(lookup as never);
+      }
+    }
+
+    beforeEach(() => {
+      prisma.task.update.mockResolvedValue(taskRow() as never);
+    });
+
+    const savedPosition = () =>
+      prisma.task.update.mock.calls.at(-1)?.[0].data.position;
+
+    it('puts a task at the top of a column by going one step above the first task', async () => {
+      column({ position: 2048 });
+
+      await service.move(1, 1, { version: 1, afterId: null });
+
+      expect(savedPosition()).toBe(1024);
+    });
+
+    it('puts a task into an empty column at one step', async () => {
+      column(null);
+
+      await service.move(1, 1, { version: 1, status: 'DONE' });
+
+      expect(savedPosition()).toBe(1024);
+      expect(prisma.task.findFirst.mock.calls[1][0]?.where).toMatchObject({
+        projectId: 3,
+        status: 'DONE',
+        id: { not: 1 },
+      });
+    });
+
+    it('puts a task halfway between the task it goes after and the next one', async () => {
+      column({ position: 1024 }, { position: 2048 });
+
+      await service.move(1, 1, { version: 1, afterId: 7 });
+
+      expect(savedPosition()).toBe(1536);
+    });
+
+    it('puts a task at the bottom by going one step below the task it goes after', async () => {
+      column({ position: 4096 }, null);
+
+      await service.move(1, 1, { version: 1, afterId: 7 });
+
+      expect(savedPosition()).toBe(5120);
+    });
+
+    it('renumbers the column when two neighbours are too close, then places the task', async () => {
+      column({ position: 1 }, { position: 1 + 1e-9 });
+      // After the renumbering the neighbours are a full step apart again.
+      prisma.task.findFirst.mockResolvedValueOnce({ position: 1024 } as never);
+      prisma.task.findFirst.mockResolvedValueOnce({ position: 2048 } as never);
+      prisma.task.findMany.mockResolvedValue([
+        { id: 7 },
+        { id: 8 },
+        { id: 9 },
+      ] as never);
+
+      await service.move(1, 1, { version: 1, afterId: 7 });
+
+      const renumbered = prisma.task.update.mock.calls
+        .slice(0, 3)
+        .map((call) => call[0].data.position);
+      expect(renumbered).toEqual([1024, 2048, 3072]);
+      expect(savedPosition()).toBe(1536);
+    });
+
+    it('rejects a task to go after that is not in the target column', async () => {
+      column(null);
+
+      await expect(
+        service.move(1, 1, { version: 1, afterId: 99 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.task.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects placing a task after itself', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce(before());
+
+      await expect(
+        service.move(1, 1, { version: 1, afterId: 1 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('answers 409 when someone changed the task first', async () => {
+      column(null);
+      prisma.task.update.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('x', {
+          code: 'P2025',
+          clientVersion: 'test',
+        }),
+      );
+      prisma.task.findUnique.mockResolvedValue({ version: 2 } as never);
+
+      await expect(
+        service.move(1, 1, { version: 1, afterId: null }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('writes only while the stored version is the one the client saw, and bumps it', async () => {
+      column(null);
+
+      await service.move(1, 1, { version: 4, afterId: null });
+
+      const args = prisma.task.update.mock.calls[0][0];
+      expect(args.where).toEqual({ id: 1, version: 4 });
+      expect(args.data.version).toEqual({ increment: 1 });
+    });
+
+    it('announces a reorder inside a column as task.moved, which the activity feed ignores', async () => {
+      column(null);
+
+      await service.move(1, 1, { version: 1, afterId: null });
+
+      expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'task.moved', entityId: 1 }),
+      );
+    });
+
+    it('announces a move to another column as an ordinary status change', async () => {
+      column(null);
+      prisma.task.update.mockResolvedValue(
+        taskRow({ status: 'DONE' }) as never,
+      );
+
+      await service.move(1, 1, { version: 1, status: 'DONE' });
+
+      expect(publish).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'task.updated',
+          data: expect.objectContaining({
+            status: { from: 'TODO', to: 'DONE' },
+          }),
+        }),
+      );
+    });
+
+    it('treats an invisible task as missing', async () => {
+      prisma.task.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.move(1, 9, { version: 1, afterId: null }),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

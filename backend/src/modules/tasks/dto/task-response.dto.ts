@@ -1,4 +1,4 @@
-import { TaskStatus } from '@prisma/client';
+import { TaskPriority, TaskStatus, TaskType } from '@prisma/client';
 import { UserSummaryDto } from '../../../common/dto/user-summary.dto';
 import { PageMetaDto } from '../../../common/pagination/page-meta.dto';
 
@@ -17,6 +17,12 @@ export class TaskResponseDto {
   name!: string;
   description!: string | null;
   status!: TaskStatus;
+  priority!: TaskPriority;
+  type!: TaskType;
+  /** Null when the task has no due date. */
+  dueDate!: Date | null;
+  /** Order inside a board column (ascending). */
+  position!: number;
   /** Send it back with every update (optimistic concurrency). */
   version!: number;
   projectId!: number;

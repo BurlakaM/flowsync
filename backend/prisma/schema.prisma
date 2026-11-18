@@ -24,6 +24,23 @@ enum TaskStatus {
   @@map("task_status")
 }
 
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("task_priority")
+}
+
+enum TaskType {
+  TASK
+  BUG
+  STORY
+
+  @@map("task_type")
+}
+
 model User {
   id                  Int       @id @default(autoincrement())
   name                String
@@ -90,17 +107,23 @@ model ProjectMember {
 }
 
 model Task {
-  id          Int        @id @default(autoincrement())
+  id          Int          @id @default(autoincrement())
   name        String
   description String?
-  status      TaskStatus @default(TODO)
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  type        TaskType     @default(TASK)
+  dueDate     DateTime?    @map("due_date")
+  /// Order on the board and in lists sorted by "position": a gap-based float, so moving a card
+  /// rewrites one row (the new value lies between its neighbours) instead of renumbering a column.
+  position    Float        @default(0)
   /// Optimistic concurrency: every update must name the version it was based on and bumps it, so
   /// two people editing the same task never silently overwrite each other.
-  version     Int        @default(1)
-  projectId   Int        @map("project_id")
-  createdById Int?       @map("created_by_id")
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
+  version     Int          @default(1)
+  projectId   Int          @map("project_id")
+  createdById Int?         @map("created_by_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
 
   project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   // Deleting the author keeps the task.
@@ -109,7 +132,8 @@ model Task {
   tags      Tag[]          @relation("TaskTags")
   comments  Comment[]
 
-  @@index([projectId, status])
+  @@index([projectId, status, position])
+  @@index([projectId, dueDate])
   @@index([createdById])
   @@map("tasks")
 }

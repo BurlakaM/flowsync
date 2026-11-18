@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { subject } from '@casl/ability';
-import { Prisma } from '@prisma/client';
+import { Prisma, TaskStatus } from '@prisma/client';
 import { authorize } from '../../common/casl/authorize';
 import {
   paginationArgs,
@@ -21,6 +21,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { TasksSearchService } from './tasks-search.service';
 import { CreateTaskDto } from './dto/create-task.dto';
+import { MoveTaskDto } from './dto/move-task.dto';
 import { QueryTasksDto } from './dto/query-tasks.dto';
 import { TaskDetailsDto, TaskResponseDto } from './dto/task-response.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
@@ -30,6 +31,10 @@ const taskSelect = {
   name: true,
   description: true,
   status: true,
+  priority: true,
+  type: true,
+  dueDate: true,
+  position: true,
   version: true,
   projectId: true,
   createdById: true,
@@ -56,6 +61,16 @@ type TaskDetailsRow = Prisma.TaskGetPayload<{
   select: typeof taskDetailsSelect;
 }>;
 type Counted<T> = T & { commentsCount: number };
+
+/** The gap between neighbours on a board: wide enough that many moves fit before a column needs renumbering. */
+const POSITION_STEP = 1024;
+/** Below this gap two neighbours are about to collide in floating point, so the column is renumbered first. */
+const MIN_POSITION_GAP = 1e-6;
+
+/** `undefined` leaves the due date alone, `null` clears it. */
+function toDueDate(value: string | null | undefined): Date | null | undefined {
+  return value === undefined || value === null ? value : new Date(value);
+}
 
 function toResponse(task: Counted<TaskRow>): TaskResponseDto {
   const { assignees, ...fields } = task;
@@ -97,6 +112,12 @@ export class TasksService {
       project: this.projects.accessFilter(userId),
       ...(scopeProjectId !== undefined && { projectId: scopeProjectId }),
       ...(query.status && { status: query.status }),
+      ...(query.priority && { priority: query.priority }),
+      ...(query.type && { type: query.type }),
+      ...(query.overdue && {
+        dueDate: { lt: new Date() },
+        status: { not: TaskStatus.DONE },
+      }),
       ...(query.assigneeId !== undefined && {
         assignees: { some: { userId: query.assigneeId } },
       }),
@@ -126,9 +147,12 @@ export class TasksService {
     // Without a search there is nothing to rank: "relevance" then means the default order.
     const sortField = query.sortBy === 'relevance' ? 'createdAt' : query.sortBy;
     // sortField is validated against TASK_SORT_FIELDS, so the computed key is always a real column.
-    const sort = {
-      [sortField]: query.order,
-    } as Prisma.TaskOrderByWithRelationInput;
+    const sort = (
+      sortField === 'dueDate'
+        ? // Tasks without a due date go last in either direction: they are never "the most urgent".
+          { dueDate: { sort: query.order, nulls: 'last' } }
+        : { [sortField]: query.order }
+    ) as Prisma.TaskOrderByWithRelationInput;
 
     const [tasks, total] = await Promise.all([
       this.prisma.task.findMany({
@@ -207,11 +231,17 @@ export class TasksService {
     await this.assertTagsBelongToProject(projectId, dto.tagIds);
 
     const task = await this.events.transact(async (tx, emit) => {
+      const status = dto.status ?? TaskStatus.TODO;
       const created = await tx.task.create({
         data: {
           name: dto.name,
           description: dto.description,
-          status: dto.status,
+          status,
+          priority: dto.priority,
+          type: dto.type,
+          dueDate: toDueDate(dto.dueDate),
+          // A new task goes to the bottom of its column.
+          position: await this.endPosition(tx, projectId, status),
           project: { connect: { id: projectId } },
           createdBy: { connect: { id: userId } },
           ...(dto.assigneeIds?.length && {
@@ -236,6 +266,7 @@ export class TasksService {
         data: {
           name: created.name,
           status: created.status,
+          priority: created.priority,
           assigneeIds: created.assignees.map((assignee) => assignee.user.id),
         },
       });
@@ -272,6 +303,14 @@ export class TasksService {
           name: dto.name,
           description: dto.description,
           status: dto.status,
+          priority: dto.priority,
+          type: dto.type,
+          dueDate: toDueDate(dto.dueDate),
+          // Changing the column through an update puts the task at the bottom of the new one.
+          ...(dto.status !== undefined &&
+            dto.status !== before.status && {
+              position: await this.endPosition(tx, projectId, dto.status),
+            }),
           version: { increment: 1 },
           // When sent, the lists replace the current ones (the whole update is one transaction).
           ...(dto.assigneeIds !== undefined && {
@@ -325,6 +364,128 @@ export class TasksService {
     }
   }
 
+  /**
+   * Drops a card at a place on the board: a column and the task it goes after. Only the moved row is
+   * written (its position lies between its new neighbours), so a drag never touches the rest of the column.
+   */
+  async move(
+    userId: number,
+    id: number,
+    dto: MoveTaskDto,
+  ): Promise<TaskDetailsDto> {
+    const before = await this.assertTaskAccess(userId, id);
+    const status = dto.status ?? before.status;
+    if (dto.afterId === id) {
+      throw new BadRequestException('A task cannot be placed after itself');
+    }
+
+    const task = await this.updateIfCurrent(id, async (tx, emit) => {
+      const position = await this.positionAfter(
+        tx,
+        before.projectId,
+        status,
+        id,
+        dto.afterId ?? null,
+      );
+      const updated = await tx.task.update({
+        where: { id, version: dto.version },
+        data: { status, position, version: { increment: 1 } },
+        select: taskDetailsSelect,
+      });
+      emit(
+        before.status === status
+          ? // Reordering inside a column is not news for the activity feed; it only has to reach other browsers.
+            {
+              type: 'task.moved',
+              actorId: userId,
+              projectId: before.projectId,
+              entityType: 'Task',
+              entityId: id,
+              data: { name: updated.name },
+            }
+          : this.updatedEvent(userId, before, updated),
+      );
+      return updated;
+    });
+    return toDetails((await this.withCommentCounts([task]))[0]);
+  }
+
+  /** The bottom of a column: one step below its last task. */
+  private async endPosition(
+    tx: Prisma.TransactionClient,
+    projectId: number,
+    status: TaskStatus,
+  ): Promise<number> {
+    const last = await tx.task.aggregate({
+      where: { projectId, status },
+      _max: { position: true },
+    });
+    return (last._max.position ?? 0) + POSITION_STEP;
+  }
+
+  /**
+   * A position for the task `id` right after `afterId` in the column (`null` = the top): halfway between
+   * the two neighbours. When the gap has shrunk too far the column is renumbered once and the position recomputed.
+   */
+  private async positionAfter(
+    tx: Prisma.TransactionClient,
+    projectId: number,
+    status: TaskStatus,
+    id: number,
+    afterId: number | null,
+  ): Promise<number> {
+    const column = { projectId, status, id: { not: id } };
+    if (afterId === null) {
+      const first = await tx.task.findFirst({
+        where: column,
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+        select: { position: true },
+      });
+      return first ? first.position - POSITION_STEP : POSITION_STEP;
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const after = await tx.task.findFirst({
+        where: { ...column, id: afterId },
+        select: { position: true },
+      });
+      if (!after) {
+        throw new BadRequestException(
+          'The task to place after is not in the target column',
+        );
+      }
+      const following = await tx.task.findFirst({
+        where: { ...column, position: { gt: after.position } },
+        orderBy: [{ position: 'asc' }, { id: 'asc' }],
+        select: { position: true },
+      });
+      if (!following) return after.position + POSITION_STEP;
+      if (following.position - after.position > MIN_POSITION_GAP) {
+        return (after.position + following.position) / 2;
+      }
+      await this.renumber(tx, projectId, status);
+    }
+    throw new ConflictException('The column could not be reordered, try again');
+  }
+
+  /** Spreads a column's tasks evenly again, keeping their order. */
+  private async renumber(
+    tx: Prisma.TransactionClient,
+    projectId: number,
+    status: TaskStatus,
+  ): Promise<void> {
+    const tasks = await tx.task.findMany({
+      where: { projectId, status },
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    for (const [index, task] of tasks.entries()) {
+      await tx.task.update({
+        where: { id: task.id },
+        data: { position: (index + 1) * POSITION_STEP },
+      });
+    }
+  }
+
   /** Only the author or the project owner may delete a task. */
   async remove(userId: number, id: number): Promise<void> {
     const task = await this.assertTaskAccess(userId, id);
@@ -369,6 +530,9 @@ export class TasksService {
       before.name !== after.name && 'name',
       before.description !== after.description && 'description',
       before.status !== after.status && 'status',
+      before.priority !== after.priority && 'priority',
+      before.type !== after.type && 'type',
+      before.dueDate?.getTime() !== after.dueDate?.getTime() && 'dueDate',
       (assigneesAdded.length > 0 ||
         beforeAssignees.length !== afterAssignees.length) &&
         'assignees',
@@ -401,6 +565,9 @@ export class TasksService {
         name: true,
         description: true,
         status: true,
+        priority: true,
+        type: true,
+        dueDate: true,
         projectId: true,
         createdById: true,
         assignees: { select: { userId: true } },

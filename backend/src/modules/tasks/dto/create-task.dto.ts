@@ -1,10 +1,11 @@
-import { TaskStatus } from '@prisma/client';
+import { TaskPriority, TaskStatus, TaskType } from '@prisma/client';
 import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -29,6 +30,21 @@ export class CreateTaskDto {
   @IsOptional()
   @IsEnum(TaskStatus)
   status?: TaskStatus;
+
+  /** Defaults to MEDIUM. */
+  @IsOptional()
+  @IsEnum(TaskPriority)
+  priority?: TaskPriority;
+
+  /** Defaults to TASK. */
+  @IsOptional()
+  @IsEnum(TaskType)
+  type?: TaskType;
+
+  /** An ISO 8601 date or date-time. On update, `null` clears the due date. */
+  @IsOptional()
+  @IsISO8601()
+  dueDate?: string | null;
 
   /** User ids; every assignee must be the owner or a member of the project. */
   @IsOptional()
