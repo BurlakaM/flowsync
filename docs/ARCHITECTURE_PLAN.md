@@ -104,6 +104,7 @@ and the corresponding rules in `AGENTS.md`. Expanded versions are in `docs/adr/`
 | D45 | Mutation tests and thresholds | Stryker + the vitest runner for 7 key files (security, data, events), weekly in CI; coverage thresholds as "ratchets" slightly below the measured value; `@vitest/coverage-v8` in the frontend | Chasing 100% coverage (duplicates the implementation); mutating the whole backend (hours); coverage alone (does not distinguish "executed" from "verified") |
 | D46 | Performance measurement | k6 in a container against the production image and a separate DB with 60,000 tasks (`ops/load/`), `RATE_LIMIT_PER_MINUTE` for a raised limit; Lighthouse CI with budgets for public pages; visual snapshots in the official Playwright container (`ops/visual.sh`) | Performance tests on a dev DB with a dozen rows (the problems are invisible); cloud services (accounts); snapshots on the host (fonts and the OS make them unstable) |
 | D47 | Versions and changelog | release-please (`simple`, one component per repository, `extra-files` bumps the versions of both packages) and Conventional Commits; deploy stays manual | `semantic-release` (publishes without a Release PR, worse for manual control); manual tags; separate package versions (overkill for an app deployed as one) |
+| D48 | Task fields and board order | `TaskPriority` and `TaskType` as enums, `dueDate` as a whole calendar day (stored as the last millisecond of that day in UTC), `position` as a gap-based float with `POST /tasks/:id/move`; a reorder inside a column is a `task.moved` event kept out of the activity feed | Priority/type as tables (nothing to configure yet); a due date as a moment with a time zone (overdue would flip in the middle of the day); integer positions with renumbering on every move (rewrites a whole column per drag); a linked list of `previousId` (breaks on concurrent moves) |
 
 ## 4. Target architecture
 
@@ -384,6 +385,88 @@ The deploy to a VPS is not done until the owner says so (8.9). Everything that c
 - [x] 15.2 C4 diagrams (context, containers), a "what to do when…" runbook, `CONTRIBUTING.md`
 - [x] 15.3 release-please: versions and CHANGELOG from Conventional Commits
 
+### Part 2 — Product features (phases 16–21)
+
+Added 2026-11-18. Phases 1–15 turned the pet project into a well-built foundation; part 2 grows the product toward a real Jira-style tracker.
+Order matters: each phase builds on the previous one (sprints need priorities and due dates; subtasks need the board order). Each phase is one branch
+`feat/phase-N-<name>`, in small commits, and ends with updated `docs/` (README API table, an ADR for each new decision) and a "Progress log" row.
+Every new field or entity goes through the same chain: schema + migration → DTOs and `select` → CASL rule → domain event (outbox) → `openapi.json` →
+`npm run api:types` → UI → `uk.ts` translations → unit, e2e and component tests.
+
+### Phase 16 — Task fields: priority, type, due date, board order · size M
+
+Branch `feat/phase-16-task-fields`. No new tables: four columns on `Task`, so this is the cheapest phase and it makes later phases possible.
+
+- [x] 16.1 Schema and migration: `enum TaskPriority` (`LOW`, `MEDIUM`, `HIGH`, `URGENT`, default `MEDIUM`), `enum TaskType` (`TASK`, `BUG`, `STORY`, default `TASK`), `dueDate DateTime?`, `position Float`; indexes for the new filters; existing rows get defaults and a `position` from their `id`
+- [x] 16.2 Backend: DTOs (`create`/`update`/`query`/`response`), filters `priority`, `type`, `overdue`, sorting by `priority`/`dueDate`/`position`; changes appear in the task-change events and the activity feed; `POST /tasks/:id/move` (a column and the card to go after; `position` between neighbours, the column is renumbered when the gap gets too small); a reorder inside a column is the `task.moved` event: it reaches other browsers but is not written to the activity feed
+- [ ] 16.3 Notifications: a "due tomorrow" reminder (an atomic claim like the outbox's, so several API instances send it once per task; the notification and email go through the existing listener and queue). **Not done yet:** it needs a scheduler and a `dueReminderSentAt` column, which is a separate step; the rest of the phase does not depend on it
+- [x] 16.4 Contract: `npm run openapi:export`, `npm run api:types`; README API table
+- [x] 16.5 Frontend: priority and type pickers (`OptionSelect`) and a due-date field in the task form; badges on list rows and board cards with an overdue highlight; filters in the URL; board order persisted when a card is dropped
+- [x] 16.6 Tests: unit (service, reorder maths), e2e (the owner/member/outsider/no-token matrix for new fields, concurrency with `version`), frontend (form, filters, board drop), axe, translations
+- [x] 16.7 ADR 48 (task fields and the `position` strategy), a row in section 3, a "Progress log" row
+
+**Done when:** a task can be created and edited with priority, type and due date; the list filters and sorts by them; dropping a card keeps its place after a reload and
+for the other browser (real-time); overdue tasks are highlighted; all checks are green. The reminder (16.3) is the one open item.
+
+### Phase 17 — Subtasks and task links · size M–L
+
+Branch `feat/phase-17-subtasks-links`.
+
+- [ ] 17.1 Schema: `Task.parentId` (one level of nesting only, `onDelete: Cascade`), `TaskLink` (`fromTaskId`, `toTaskId`, `type`: `BLOCKS`, `DUPLICATES`, `RELATES`; unique per pair and type, both tasks in the same project)
+- [ ] 17.2 Backend: create/list subtasks, parent progress (`done/total`, computed for the page's ids with one `groupBy`, never `_count`), link CRUD, rules against cycles and cross-project links, CASL, events
+- [ ] 17.3 Frontend: a subtask list with quick add on the task page, progress bar on cards, a links panel, "blocked by" badge
+- [ ] 17.4 Tests, `openapi.json`, types, translations, ADR 49
+
+**Done when:** a task shows its subtasks and progress, blocked tasks are marked, and cycles and cross-project links are rejected with a clear error.
+
+### Phase 18 — Attachments and checklists · size M
+
+Branch `feat/phase-18-attachments`.
+
+- [ ] 18.1 Schema: `Attachment` (task, uploader, key, name, size, detected type) and `ChecklistItem` (task, text, done, position)
+- [ ] 18.2 Backend: upload through the API into the existing `StorageService` (type by bytes, size limit, SVG and executables rejected), download only for project members, delete by the uploader or the owner; checklist CRUD
+- [ ] 18.3 Frontend: a drop zone on the task page, previews for images, a checklist with progress
+- [ ] 18.4 Tests (including a Playwright upload scenario), ADR 50
+
+**Done when:** files attach to a task and are served only to project members; the checklist state survives reloads; limits are enforced.
+
+### Phase 19 — Mentions and project invitations · size M
+
+Branch `feat/phase-19-mentions-invites`.
+
+- [ ] 19.1 Mentions: parse `@name` in comments into `CommentMention`; a notification (and email through the queue) for each mentioned project member; autocomplete in the comment box
+- [ ] 19.2 Invitations: `ProjectInvite` (email, token hash, role, expiry, single use); an email with the link; accepting adds a `ProjectMember`; revoke and resend; an email-based user search for the owner
+- [ ] 19.3 Threat-model update (invite tokens reuse the one-time token rules of ADR 41), rate limits, tests, ADR 51
+
+**Done when:** a mentioned member gets one notification; an invited person can join through the link exactly once, and an expired or revoked link fails.
+
+### Phase 20 — Sprints · size L
+
+Branch `feat/phase-20-sprints`. Depends on phases 16 and 17.
+
+- [ ] 20.1 Schema: `Sprint` (project, name, goal, start/end dates, `state`: `PLANNED`, `ACTIVE`, `CLOSED`; at most one active sprint per project) and `Task.sprintId`
+- [ ] 20.2 Backend: sprint CRUD, start/close actions (open tasks go back to the backlog or to the next sprint), a backlog endpoint, a burndown series computed from the activity log
+- [ ] 20.3 Frontend: a backlog page with drag between backlog and sprint, a sprint board, a burndown chart
+- [ ] 20.4 Tests, performance check on the 60,000-task data set (`ops/load/`), ADR 52
+
+**Done when:** a sprint can be planned, started and closed; the board shows only the active sprint; the burndown matches the recorded history; reads stay under the SLO.
+
+### Phase 21 — Saved views and dashboard · size M
+
+Branch `feat/phase-21-views-dashboard`.
+
+- [ ] 21.1 Schema: `SavedFilter` (owner, project, name, the query as validated JSON)
+- [ ] 21.2 Backend: saved filter CRUD; a dashboard endpoint (my open tasks, overdue, due this week, recently updated) built on the existing access filter
+- [ ] 21.3 Frontend: a "My work" dashboard, a saved-views menu on the task list, CSV export of the current list
+- [ ] 21.4 Tests, ADR 53
+
+**Done when:** a user lands on a dashboard of their own work, can save and reuse filters, and can export a list.
+
+### Part 2 backlog (not scheduled)
+
+Configurable per-project statuses (columns as data), webhooks and API tokens on top of the outbox, comment reactions, organizations/teams (ADR 22 "When to revisit"),
+TOTP 2FA (13.2b), the open performance items from `docs/PERFORMANCE.md`, and the VPS deploy (8.9, 10.5).
+
 ## 6. Definition of Done (for every item)
 
 1. The code is in the target structure and follows the rules in `AGENTS.md`.
@@ -425,3 +508,4 @@ The deploy to a VPS is not done until the owner says so (8.9). Everything that c
 | 2026-11-17 | Phase 14 (14.1–14.5) | **Performance:** k6 on 60,000 tasks and 180,000 comments found that `_count` in Prisma reads the whole table on every request (a `HashAggregate` over 180,000 rows); the counters are now a separate `groupBy` for the page's ids (tasks and projects); search was split into a `UNION` of two GIN indexes (744 → 180 ms) and limited to accessible projects (which also fixed the top-1000 selection among other people's tasks); there is no N+1 (2–3 queries per read). Throughput 31 → 98 requests/s, p95 2,121 → 600 ms (`docs/PERFORMANCE.md`). **Quality:** coverage thresholds (backend 63/72/58/63, frontend 88/80/85/88); Stryker 70.1 → 78.6% (7 files), tests fixed where they compared a constant with itself; Playwright: live updates between two browsers, file upload, 12 visual snapshots in a Linux container; Lighthouse CI with budgets (it found an LCP of 3.8 s on the mobile profile); Husky + lint-staged + a commit format check (`docs/QUALITY.md`). New dependencies: `@stryker-mutator/core`, `@stryker-mutator/vitest-runner` (backend); `@vitest/coverage-v8`, `@lhci/cli` (frontend); `husky`, `lint-staged` (root). The `RATE_LIMIT_PER_MINUTE` variable. Verified: backend lint/types/format, 333 unit, 251 e2e; frontend lint/types/format, 260 tests, Playwright 4/4 on the dev stack, visual snapshots stable across two runs, `lhci` passes; live k6 before and after | Not committed. **Not done:** search is still 871 ms p95 (a candidate: a stored `tsvector` column, not measured) and writes 400–515 ms p95 (several commits per request, see ADR 37); LCP 3.8 s (the 4.2 s budget only pins the level). Snapshots and k6 numbers are reproducible only on the same machine. The `mutation.yml`, `visual`/`lighthouse` jobs on GitHub were not run |
 | 2026-11-17 | Phase 15 (15.1–15.3) | `docs/adr/` (47 ADRs from the decision log + an index, 16 with "Consequences" and "When to revisit" sections), `docs/ARCHITECTURE.md` (C4: context, containers, components, the new-comment sequence, deployment; all 5 Mermaid diagrams verified by rendering), `docs/RUNBOOK.md` (10 scenarios: symptom → check → action), `CONTRIBUTING.md`, release-please (`release-please-config.json`, a manifest, a workflow; the versions of both packages and `CHANGELOG.md`), D44–D47 | Not committed. Not verified: the `release-please` workflow on GitHub (it needs a run on `main`). Version 0.1.0 is nominal |
 | 2026-11-18 | Documentation language | All Markdown documentation (README, CONTRIBUTING, AGENTS, `docs/`, ADRs) was translated from Ukrainian to English at the owner's request | The app's UI dictionary (`uk.ts`) stays Ukrainian; conversation with the owner stays Ukrainian |
+| 2026-11-18 | Phase 16 (16.1, 16.2, 16.4–16.7) | `Task` got `priority`, `type`, `dueDate`, `position` (migration `add_task_fields`, existing tasks keep their order via `position = id * 1024`); filters `priority`, `type`, `overdue`; sorting by priority, due date (undated last) and position; `POST /tasks/:id/move` with optimistic concurrency and a column renumbering when two neighbours get too close; `task.moved` (not in the activity feed). Frontend: priority/type pickers and a due-date field in the form, priority/type/due-date marks on rows and cards (overdue in red), new filters and sort orders in the URL, the board keeps the order of dropped cards (drop on a card or on a column, optimistic). ADR 48. Verified: backend lint/types/format, 353 unit, 270 e2e (21 new); frontend lint/types/format, 282 tests (new: drop target maths, due dates, filters, form, card marks); live in dev: the migration on the dev DB (`position` backfilled), a created task with all new fields, a real drag in the browser that persisted and left no entry in the feed | Not committed. Not done: **16.3 the due-date reminder**. Not verified: Playwright e2e and visual snapshots (the card layout changed, snapshots only cover public pages), the production-like stack, the load test on 60,000 tasks (the new `(project_id, status, position)` and `(project_id, due_date)` indexes were not measured). A due date is a UTC day: someone far from UTC sees "Overdue" up to a day before or after their local midnight |
