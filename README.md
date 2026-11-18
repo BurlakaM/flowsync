@@ -121,6 +121,7 @@ Interactive documentation: Swagger at `/api/docs` (dev only); the full descripti
 | users | `GET`/`PATCH /users/me`, `GET /users` (ADMIN only: pagination, `?search=`) |
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/:id`, `GET`/`POST /projects/:id/members`, `DELETE /projects/:id/members/:userId` |
 | tasks | `GET /tasks`, `GET`/`POST /projects/:id/tasks`, `GET`/`PATCH`/`DELETE /tasks/:id`, `POST /tasks/:id/move` (a column and a place in it) |
+| task links | `GET`/`POST /tasks/:id/links`, `DELETE /links/:id` |
 | comments | `GET`/`POST /tasks/:id/comments`, `PATCH`/`DELETE /comments/:id` |
 | tags | `GET`/`POST /projects/:id/tags`, `PATCH`/`DELETE /tags/:id` |
 
@@ -132,12 +133,13 @@ an already used token is treated as theft and closes the whole session. `POST /a
 
 Rules: a project is visible to its owner and members (to outsiders it appears not to exist, `404`). Members create and edit tasks,
 comments and tags; only the owner changes the project, members and tags; a task is deleted by its author or the owner; a comment is edited only by its author.
-Lists are paginated with `?page=&limit=`, and tasks also have the filters `status`, `priority`, `type`, `overdue`, `assigneeId`, `tagId`, `search` and the sorting `sortBy` (`createdAt`, `updatedAt`, `name`, `priority`, `dueDate`, `position`, `relevance`) / `order`.
+Lists are paginated with `?page=&limit=`, and tasks also have the filters `status`, `priority`, `type`, `overdue`, `assigneeId`, `tagId`, `search` `parentId` (the subtasks of a task) and the sorting `sortBy` (`createdAt`, `updatedAt`, `name`, `priority`, `dueDate`, `position`, `relevance`) / `order`.
 After changing the API, update the description: `cd backend && npm run openapi:export` (CI checks that `openapi.json` is current).
 
 ## Features worth knowing
 
 - **Board.** The project page has a "List / Board" switch. Dragging a card between columns changes its status, and dropping it between two cards sets its place (the order is saved); every card also has a regular status picker.
+- **Subtasks and links.** A task can have subtasks (one level) with a progress bar, and can block, duplicate or relate to other tasks of the project; a task that waits for unfinished blockers is marked "Blocked", and circular blocking is refused.
 - **Priority, type and due date.** Every task has a priority (low to urgent), a type (task, bug, story) and an optional due date (a whole day); overdue open tasks are highlighted and can be filtered.
 - **Task search.** Full-text (PostgreSQL): words from the title, description and comments, prefix matching (`log` finds `login`), all words must match. A "Best match" sort (`sortBy=relevance`).
 - **Permissions.** All the "who can do what" rules are described in one place: `backend/src/common/casl/app-ability.ts`.

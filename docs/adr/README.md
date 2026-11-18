@@ -58,3 +58,4 @@ project's short memory: when half a year from now someone (or you) asks "why is 
 | 46 | [Performance measurement](0046-performance-measurement.md) |  |
 | 47 | [Versions and changelog](0047-releases-and-changelog.md) |  |
 | 48 | [Task fields and board order](0048-task-fields-and-board-order.md) | ◆ |
+| 49 | [Subtasks and task links](0049-subtasks-and-task-links.md) | ◆ |
