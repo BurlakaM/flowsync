@@ -7,6 +7,8 @@ export type Tag = Schemas['TagResponseDto'];
 export type TaskStatus = Task['status'];
 export type TaskPriority = Task['priority'];
 export type TaskType = Task['type'];
+export type TaskLink = Schemas['TaskLinkResponseDto'];
+export type TaskLinkType = TaskLink['type'];
 
 /** What the task form always sends: every field is set, the API accepts any subset when updating. */
 export type TaskInput = Required<
@@ -53,6 +55,8 @@ export interface TaskFilters {
   type?: TaskType;
   /** Open tasks that are past their due date. */
   overdue?: boolean;
+  /** Only the subtasks of this task (used by the task page; the URL never carries it). */
+  parentId?: number;
   assigneeId?: number;
   tagId?: number;
   search?: string;

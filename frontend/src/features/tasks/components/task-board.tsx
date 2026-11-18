@@ -25,6 +25,7 @@ import { getDropTarget, groupByStatus } from '../utils/board';
 import { StatusIcon } from './status-icon';
 import { StatusSelect } from './status-select';
 import { TagChip } from './tag-chip';
+import { BlockedBadge, SubtaskProgress } from './task-badges';
 import { TaskMeta } from './task-meta';
 
 /**
@@ -201,6 +202,12 @@ function Card({ task, onChanged }: CardProps) {
         </Button>
       </div>
       <TaskMeta task={task} />
+      {(task.openBlockers > 0 || task.subtasks.total > 0) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <BlockedBadge task={task} />
+          <SubtaskProgress task={task} />
+        </div>
+      )}
       {task.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {task.tags.map((tag) => (

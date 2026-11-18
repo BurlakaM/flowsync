@@ -6,6 +6,7 @@ import { formatDateTime, formatRelativeTime } from '@/lib/format-date';
 import type { Task } from '../types';
 import { StatusSelect } from './status-select';
 import { TagChip } from './tag-chip';
+import { BlockedBadge, SubtaskProgress } from './task-badges';
 import { TaskMeta } from './task-meta';
 
 interface TaskListProps {
@@ -37,6 +38,12 @@ export function TaskList({ tasks, onChanged }: TaskListProps) {
               {task.name}
             </Link>
             <TaskMeta task={task} />
+            {(task.openBlockers > 0 || task.subtasks.total > 0) && (
+              <div className="flex flex-wrap items-center gap-2">
+                <BlockedBadge task={task} />
+                <SubtaskProgress task={task} />
+              </div>
+            )}
             {task.tags.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {task.tags.map((tag) => (

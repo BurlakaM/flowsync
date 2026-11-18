@@ -338,6 +338,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{taskId}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every link of the task, in both directions. */
+        get: operations["TaskLinksController_list"];
+        put?: never;
+        /** Any member of the project can link its tasks. */
+        post: operations["TaskLinksController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["TaskLinksController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{taskId}/comments": {
         parameters: {
             query?: never;
@@ -682,6 +716,10 @@ export interface components {
             id: number;
             name: string;
         };
+        SubtaskProgressDto: {
+            done: number;
+            total: number;
+        };
         TaskResponseDto: {
             id: number;
             name: string;
@@ -707,6 +745,11 @@ export interface components {
             assignees: components["schemas"]["UserSummaryDto"][];
             tags: components["schemas"]["TaskTagDto"][];
             commentsCount: number;
+            /** @description Null for an ordinary task; the id of the parent for a subtask. */
+            parentId: number | null;
+            subtasks: components["schemas"]["SubtaskProgressDto"];
+            /** @description How many unfinished tasks block this one (a task that blocks it and is not done yet). */
+            openBlockers: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -736,12 +779,21 @@ export interface components {
             type?: "TASK" | "BUG" | "STORY";
             /** @description An ISO 8601 date or date-time. On update, `null` clears the due date. */
             dueDate?: string | null;
+            /**
+             * @description Makes the task a subtask of this one (same project; subtasks nest one level only). On update, `null`
+             *     turns a subtask back into an ordinary task.
+             */
+            parentId?: number | null;
             /** @description User ids; every assignee must be the owner or a member of the project. */
             assigneeIds?: number[];
             /** @description Tag ids; every tag must belong to the same project. */
             tagIds?: number[];
         };
         TaskProjectDto: {
+            id: number;
+            name: string;
+        };
+        TaskParentDto: {
             id: number;
             name: string;
         };
@@ -770,11 +822,18 @@ export interface components {
             assignees: components["schemas"]["UserSummaryDto"][];
             tags: components["schemas"]["TaskTagDto"][];
             commentsCount: number;
+            /** @description Null for an ordinary task; the id of the parent for a subtask. */
+            parentId: number | null;
+            subtasks: components["schemas"]["SubtaskProgressDto"];
+            /** @description How many unfinished tasks block this one (a task that blocks it and is not done yet). */
+            openBlockers: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
             project: components["schemas"]["TaskProjectDto"];
+            /** @description The task this one is a subtask of. */
+            parent: components["schemas"]["TaskParentDto"] | null;
             createdBy: components["schemas"]["UserSummaryDto"] | null;
         };
         UpdateTaskDto: {
@@ -797,6 +856,11 @@ export interface components {
             type?: "TASK" | "BUG" | "STORY";
             /** @description An ISO 8601 date or date-time. On update, `null` clears the due date. */
             dueDate?: string | null;
+            /**
+             * @description Makes the task a subtask of this one (same project; subtasks nest one level only). On update, `null`
+             *     turns a subtask back into an ordinary task.
+             */
+            parentId?: number | null;
             /** @description User ids; every assignee must be the owner or a member of the project. */
             assigneeIds?: number[];
             /** @description Tag ids; every tag must belong to the same project. */
@@ -813,6 +877,35 @@ export interface components {
             status?: "DONE" | "TODO" | "IN_PROGRESS";
             /** @description Place the task right after this task of the target column; `null` or omitted puts it at the top. */
             afterId?: number | null;
+        };
+        LinkedTaskDto: {
+            id: number;
+            name: string;
+            /** @enum {string} */
+            status: "DONE" | "TODO" | "IN_PROGRESS";
+        };
+        TaskLinkResponseDto: {
+            id: number;
+            /** @enum {string} */
+            type: "BLOCKS" | "DUPLICATES" | "RELATES";
+            /**
+             * @description `outgoing`: the task of the URL is the source ("blocks"); `incoming`: it is the target ("blocked by").
+             * @enum {string}
+             */
+            direction: "outgoing" | "incoming";
+            /** @description The task at the other end. */
+            task: components["schemas"]["LinkedTaskDto"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateTaskLinkDto: {
+            /** @description The other task; it must be in the same project. */
+            toTaskId: number;
+            /**
+             * @description "this task <type> the other one": BLOCKS, DUPLICATES or RELATES.
+             * @enum {string}
+             */
+            type: "BLOCKS" | "DUPLICATES" | "RELATES";
         };
         CommentResponseDto: {
             id: number;
@@ -1406,6 +1499,8 @@ export interface operations {
                 status?: "DONE" | "TODO" | "IN_PROGRESS";
                 priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
                 type?: "TASK" | "BUG" | "STORY";
+                /** @description Only the subtasks of this task. */
+                parentId?: number;
                 /** @description Only tasks that are past their due date and not done. */
                 overdue?: boolean;
                 assigneeId?: number;
@@ -1441,6 +1536,8 @@ export interface operations {
                 status?: "DONE" | "TODO" | "IN_PROGRESS";
                 priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
                 type?: "TASK" | "BUG" | "STORY";
+                /** @description Only the subtasks of this task. */
+                parentId?: number;
                 /** @description Only tasks that are past their due date and not done. */
                 overdue?: boolean;
                 assigneeId?: number;
@@ -1584,6 +1681,71 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TaskDetailsDto"];
                 };
+            };
+        };
+    };
+    TaskLinksController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLinkResponseDto"][];
+                };
+            };
+        };
+    };
+    TaskLinksController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTaskLinkDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskLinkResponseDto"];
+                };
+            };
+        };
+    };
+    TaskLinksController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

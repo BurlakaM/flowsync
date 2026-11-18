@@ -1,6 +1,8 @@
 import { tKey } from '@/i18n/t-key';
+import type { LinkKind } from './api/task-links';
 import type {
   SortOrder,
+  TaskLink,
   TaskPriority,
   TaskSortBy,
   TaskStatus,
@@ -41,6 +43,30 @@ export const TYPE_LABELS: Record<TaskType, string> = {
   BUG: tKey('Bug'),
   STORY: tKey('Story'),
 };
+
+/** What a person picks when linking two tasks, from the point of view of the task being edited. */
+export const LINK_KIND_LABELS: Record<LinkKind, string> = {
+  BLOCKS: tKey('Blocks'),
+  BLOCKED_BY: tKey('Is blocked by'),
+  DUPLICATES: tKey('Duplicates'),
+  RELATES: tKey('Relates to'),
+};
+
+const LINK_LABELS: Record<
+  TaskLink['type'],
+  Record<TaskLink['direction'], string>
+> = {
+  BLOCKS: { outgoing: tKey('Blocks'), incoming: tKey('Blocked by') },
+  DUPLICATES: { outgoing: tKey('Duplicates'), incoming: tKey('Duplicated by') },
+  // "Relates to" reads the same from both ends.
+  RELATES: { outgoing: tKey('Relates to'), incoming: tKey('Relates to') },
+};
+
+/** The word for a link as seen from the task of the page, e.g. "Blocked by". */
+export const linkLabel = (
+  type: TaskLink['type'],
+  direction: TaskLink['direction'],
+): string => LINK_LABELS[type][direction];
 
 export const TASKS_PAGE_SIZE = 20;
 

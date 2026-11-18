@@ -8,5 +8,6 @@ export const tasksKeys = {
   count: (projectId: number, status: TaskStatus, scope: object) =>
     [...tasksKeys.all, 'count', projectId, status, scope] as const,
   detail: (id: number) => [...tasksKeys.all, 'detail', id] as const,
+  links: (taskId: number) => [...tasksKeys.all, 'links', taskId] as const,
   tags: (projectId: number) => [...tasksKeys.all, 'tags', projectId] as const,
 };

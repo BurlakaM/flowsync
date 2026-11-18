@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, CornerLeftUp, Pencil, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { formatDate, formatRelativeTime } from '@/lib/format-date';
 import { useState } from 'react';
@@ -14,9 +14,11 @@ import { CommentsSection } from '@/features/comments';
 import { useProject, useRefreshProjects } from '@/features/projects';
 import {
   DeleteTaskDialog,
+  LinksSection,
   PRIORITY_LABELS,
   PriorityIcon,
   StatusSelect,
+  SubtasksSection,
   TagChip,
   TaskFormDialog,
   TaskMeta,
@@ -79,6 +81,15 @@ export default function TaskRoute() {
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-8">
+          {data.parent && (
+            <Link
+              to={`/tasks/${data.parent.id}`}
+              className="-mb-4 inline-flex items-center gap-1.5 rounded-md text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <CornerLeftUp aria-hidden="true" className="size-4" />
+              {t('Subtask of {{name}}', { name: data.parent.name })}
+            </Link>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <h1 className="text-3xl font-semibold">{data.name}</h1>
             <div className="flex gap-2">
@@ -107,6 +118,10 @@ export default function TaskRoute() {
               </p>
             </div>
           </section>
+
+          {/* Subtasks nest one level only: a subtask shows its parent above and has no subtasks of its own. */}
+          {data.parentId === null && <SubtasksSection task={data} />}
+          <LinksSection task={data} />
 
           {me.data && (
             <CommentsSection

@@ -23,6 +23,9 @@ const taskDetails = {
   type: 'TASK',
   dueDate: null,
   position: 1024,
+  parentId: null,
+  subtasks: { done: 0, total: 0 },
+  openBlockers: 0,
   projectId: 7,
   createdById: 1,
   assignees: [{ id: 2, name: 'Bob' }],
@@ -54,6 +57,14 @@ beforeEach(() => {
       }),
     ),
     http.get('*/api/projects/7/tags', () => HttpResponse.json([])),
+    // The subtasks and the links of the task (and the tasks it can be linked to): none by default.
+    http.get('*/api/projects/7/tasks', () =>
+      HttpResponse.json({
+        items: [],
+        meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
+      }),
+    ),
+    http.get('*/api/tasks/9/links', () => HttpResponse.json([])),
     http.get('*/api/tasks/9/comments', () =>
       HttpResponse.json({
         items: [],
@@ -79,6 +90,45 @@ describe('task page', () => {
       'href',
       '/projects/7',
     );
+  });
+
+  it('offers subtasks and links on an ordinary task', async () => {
+    server.use(http.get('*/api/tasks/9', () => HttpResponse.json(taskDetails)));
+    renderApp('/tasks/9');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Subtasks' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Linked tasks' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /Subtask of/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the parent of a subtask, which has no subtasks of its own', async () => {
+    server.use(
+      http.get('*/api/tasks/9', () =>
+        HttpResponse.json({
+          ...taskDetails,
+          parentId: 3,
+          parent: { id: 3, name: 'Release 2.0' },
+        }),
+      ),
+    );
+    renderApp('/tasks/9');
+
+    expect(
+      await screen.findByRole('link', { name: 'Subtask of Release 2.0' }),
+    ).toHaveAttribute('href', '/tasks/3');
+    expect(
+      screen.queryByRole('heading', { name: 'Subtasks' }),
+    ).not.toBeInTheDocument();
+    // Links work for subtasks as for any task.
+    expect(
+      screen.getByRole('heading', { name: 'Linked tasks' }),
+    ).toBeInTheDocument();
   });
 
   it('shows "not found" for a task the user cannot see', async () => {

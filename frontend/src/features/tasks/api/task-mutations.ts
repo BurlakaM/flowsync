@@ -14,6 +14,19 @@ export function useCreateTask(projectId: number) {
   });
 }
 
+/** Adds a subtask to a task: just a name, the rest takes the defaults. */
+export function useCreateSubtask(projectId: number, parentId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) =>
+      apiClient.post<TaskDetails>(`/projects/${projectId}/tasks`, {
+        name,
+        parentId,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: tasksKeys.all }),
+  });
+}
+
 /**
  * Updates any subset of the fields (the status select sends only `{ version, status }`).
  * It refetches on failure too: after a 409 the screen must show the version that won.

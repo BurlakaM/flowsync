@@ -26,6 +26,37 @@ describe('describeActivity', () => {
     expect(describeActivity(entry(type, data))).toBe(expected);
   });
 
+  it.each([
+    ['BLOCKS', 'marked “Build” as blocking “Deploy”'],
+    ['DUPLICATES', 'marked “Build” as a duplicate of “Deploy”'],
+    ['RELATES', 'linked “Build” to “Deploy”'],
+  ])('describes a new %s link', (link, expected) => {
+    expect(
+      describeActivity(
+        entry('task.linked', {
+          name: 'Build',
+          link,
+          other: { id: 2, name: 'Deploy' },
+        }),
+      ),
+    ).toBe(expected);
+  });
+
+  it('describes a removed link, and an unknown link type as a plain update', () => {
+    expect(
+      describeActivity(
+        entry('task.unlinked', {
+          name: 'Build',
+          link: 'BLOCKS',
+          other: { id: 2, name: 'Deploy' },
+        }),
+      ),
+    ).toBe('removed the link between “Build” and “Deploy”');
+    expect(
+      describeActivity(entry('task.linked', { name: 'Build', link: 'NEW' })),
+    ).toBe('updated the task “Build”');
+  });
+
   it('says where a task moved when its status changed', () => {
     expect(
       describeActivity(

@@ -8,6 +8,13 @@ const STATUS_LABELS: Record<string, string> = {
   DONE: tKey('Done'),
 };
 
+/** How a new link reads, by link type: "marked X as blocking Y". */
+const LINK_PHRASES: Record<string, { linked: string }> = {
+  BLOCKS: { linked: tKey('marked {{name}} as blocking {{other}}') },
+  DUPLICATES: { linked: tKey('marked {{name}} as a duplicate of {{other}}') },
+  RELATES: { linked: tKey('linked {{name}} to {{other}}') },
+};
+
 const text = (value: unknown): string =>
   typeof value === 'string' && value.length > 0 ? value : i18n.t('unnamed');
 
@@ -65,6 +72,23 @@ export function describeActivity(activity: Activity): string {
         });
       }
       return t('updated the task {{name}}', { name: quoted(data.name) });
+    }
+    case 'task.linked':
+    case 'task.unlinked': {
+      const other = data.other as { name?: unknown } | undefined;
+      const phrase = LINK_PHRASES[String(data.link)];
+      if (!phrase) {
+        return t('updated the task {{name}}', { name: quoted(data.name) });
+      }
+      return activity.type === 'task.linked'
+        ? t(phrase.linked, {
+            name: quoted(data.name),
+            other: quoted(other?.name),
+          })
+        : t('removed the link between {{name}} and {{other}}', {
+            name: quoted(data.name),
+            other: quoted(other?.name),
+          });
     }
     case 'task.deleted':
       return t('deleted the task {{name}}', { name: quoted(data.name) });

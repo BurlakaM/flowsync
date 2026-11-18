@@ -15,6 +15,9 @@ export { TaskList } from './components/task-list';
 export { TaskStatusTabs } from './components/task-status-tabs';
 export { StatusIcon } from './components/status-icon';
 export { PriorityIcon, TaskMeta } from './components/task-meta';
+export { BlockedBadge, SubtaskProgress } from './components/task-badges';
+export { SubtasksSection } from './components/subtasks-section';
+export { LinksSection } from './components/links-section';
 export { TagChip } from './components/tag-chip';
 export {
   BOARD_PAGE_SIZE,
