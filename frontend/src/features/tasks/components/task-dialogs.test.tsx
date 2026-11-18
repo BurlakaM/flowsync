@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '@/testing/mocks/server';
@@ -13,6 +13,10 @@ const task: Task = {
   name: 'Fix login',
   description: 'It fails',
   status: 'IN_PROGRESS',
+  priority: 'HIGH',
+  type: 'BUG',
+  dueDate: '2026-12-24T23:59:59.999Z',
+  position: 1024,
   version: 4,
   projectId: 7,
   createdById: 1,
@@ -50,7 +54,7 @@ describe('TaskFormDialog', () => {
     expect(await screen.findByText('Enter a name')).toBeInTheDocument();
   });
 
-  it('creates a task with the chosen status, assignees and tags', async () => {
+  it('creates a task with the chosen status, priority, type, due date, assignees and tags', async () => {
     const onSaved = vi.fn();
     let body: unknown;
     server.use(
@@ -76,6 +80,11 @@ describe('TaskFormDialog', () => {
 
     await user.type(screen.getByLabelText('Name'), 'Fix login');
     await chooseOption(user, screen.getByLabelText('Status'), 'Done');
+    await chooseOption(user, screen.getByLabelText('Priority'), 'Urgent');
+    await chooseOption(user, screen.getByLabelText('Type'), 'Bug');
+    fireEvent.change(screen.getByLabelText('Due date'), {
+      target: { value: '2026-12-24' },
+    });
     await user.click(screen.getByRole('checkbox', { name: 'Ann' }));
     await user.click(screen.getByRole('checkbox', { name: 'ui' }));
     await user.click(screen.getByRole('button', { name: 'Create task' }));
@@ -85,6 +94,10 @@ describe('TaskFormDialog', () => {
       name: 'Fix login',
       description: '',
       status: 'DONE',
+      priority: 'URGENT',
+      type: 'BUG',
+      // A due date is a whole day: it ends with the last millisecond of it.
+      dueDate: '2026-12-24T23:59:59.999Z',
       assigneeIds: [1],
       tagIds: [6],
     });
@@ -116,6 +129,9 @@ describe('TaskFormDialog', () => {
 
     expect(screen.getByLabelText('Name')).toHaveValue('Fix login');
     expect(screen.getByLabelText('Status')).toHaveTextContent('In progress');
+    expect(screen.getByLabelText('Priority')).toHaveTextContent('High');
+    expect(screen.getByLabelText('Type')).toHaveTextContent('Bug');
+    expect(screen.getByLabelText('Due date')).toHaveValue('2026-12-24');
     expect(screen.getByRole('checkbox', { name: 'Bob' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Ann' })).not.toBeChecked();
 
@@ -128,10 +144,46 @@ describe('TaskFormDialog', () => {
         name: 'Fix login',
         description: 'It fails',
         status: 'IN_PROGRESS',
+        priority: 'HIGH',
+        type: 'BUG',
+        dueDate: '2026-12-24T23:59:59.999Z',
         assigneeIds: [],
         tagIds: [5],
       }),
     );
+  });
+
+  it('clears the due date by sending null when the field is emptied', async () => {
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.patch('*/api/tasks/9', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          ...task,
+          dueDate: null,
+          project: { id: 7, name: 'Roadmap' },
+          createdBy: null,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(
+      <TaskFormDialog
+        open
+        onOpenChange={vi.fn()}
+        projectId={7}
+        task={task}
+        assignees={assignees}
+        tags={tags}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Due date'), {
+      target: { value: '' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(body.dueDate).toBeNull());
   });
 
   it('keeps an assignee who is no longer offered and explains server errors', async () => {

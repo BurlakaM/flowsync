@@ -1,5 +1,6 @@
 import {
   applyTaskFilters,
+  CLEARED_FILTERS,
   hasActiveFilters,
   parseTaskFilters,
 } from './task-filters';
@@ -10,6 +11,9 @@ describe('parseTaskFilters', () => {
   it('uses the defaults for an empty query', () => {
     expect(parse('')).toEqual({
       status: undefined,
+      priority: undefined,
+      type: undefined,
+      overdue: undefined,
       assigneeId: undefined,
       tagId: undefined,
       search: undefined,
@@ -22,10 +26,13 @@ describe('parseTaskFilters', () => {
   it('reads every filter', () => {
     expect(
       parse(
-        'status=DONE&assigneeId=3&tagId=4&search=%20bug%20&sortBy=name&order=asc&page=2',
+        'status=DONE&priority=HIGH&type=BUG&overdue=true&assigneeId=3&tagId=4&search=%20bug%20&sortBy=name&order=asc&page=2',
       ),
     ).toEqual({
       status: 'DONE',
+      priority: 'HIGH',
+      type: 'BUG',
+      overdue: true,
       assigneeId: 3,
       tagId: 4,
       search: 'bug',
@@ -93,6 +100,48 @@ describe('applyTaskFilters', () => {
       status: 'DONE',
     });
     expect(next.get('tab')).toBe('info');
+  });
+});
+
+describe('priority, type, overdue and the new sort orders', () => {
+  it('ignores an unknown priority, type or overdue value', () => {
+    expect(parse('priority=ASAP&type=EPIC&overdue=yes')).toMatchObject({
+      priority: undefined,
+      type: undefined,
+      overdue: undefined,
+    });
+  });
+
+  it('accepts sorting by priority and by due date, but never by the board position', () => {
+    expect(parse('sortBy=priority&order=desc').sortBy).toBe('priority');
+    expect(parse('sortBy=dueDate&order=asc').sortBy).toBe('dueDate');
+    expect(parse('sortBy=position&order=asc').sortBy).toBe('createdAt');
+  });
+
+  it('writes the new filters to the query string and removes them again', () => {
+    const set = applyTaskFilters(new URLSearchParams(), {
+      priority: 'URGENT',
+      type: 'STORY',
+      overdue: true,
+    });
+
+    expect(set.toString()).toBe('priority=URGENT&type=STORY&overdue=true');
+    expect(
+      applyTaskFilters(set, {
+        priority: undefined,
+        overdue: undefined,
+      }).toString(),
+    ).toBe('type=STORY');
+  });
+
+  it('clears all of them with the cleared filters, and keeps the order', () => {
+    const params = new URLSearchParams(
+      'status=DONE&priority=HIGH&type=BUG&overdue=true&assigneeId=3&tagId=4&search=x&sortBy=name&order=asc',
+    );
+
+    expect(applyTaskFilters(params, CLEARED_FILTERS).toString()).toBe(
+      'sortBy=name&order=asc',
+    );
   });
 });
 

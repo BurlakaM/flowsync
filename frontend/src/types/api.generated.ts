@@ -321,6 +321,23 @@ export interface paths {
         patch: operations["TasksController_update"];
         trace?: never;
     };
+    "/api/tasks/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moves a card to a column and a place in it (drag and drop on the board). Any member may do it. */
+        post: operations["TasksController_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{taskId}/comments": {
         parameters: {
             query?: never;
@@ -671,6 +688,17 @@ export interface components {
             description: string | null;
             /** @enum {string} */
             status: "DONE" | "TODO" | "IN_PROGRESS";
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /** @enum {string} */
+            type: "TASK" | "BUG" | "STORY";
+            /**
+             * Format: date-time
+             * @description Null when the task has no due date.
+             */
+            dueDate: string | null;
+            /** @description Order inside a board column (ascending). */
+            position: number;
             /** @description Send it back with every update (optimistic concurrency). */
             version: number;
             projectId: number;
@@ -696,6 +724,18 @@ export interface components {
              * @enum {string}
              */
             status?: "DONE" | "TODO" | "IN_PROGRESS";
+            /**
+             * @description Defaults to MEDIUM.
+             * @enum {string}
+             */
+            priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /**
+             * @description Defaults to TASK.
+             * @enum {string}
+             */
+            type?: "TASK" | "BUG" | "STORY";
+            /** @description An ISO 8601 date or date-time. On update, `null` clears the due date. */
+            dueDate?: string | null;
             /** @description User ids; every assignee must be the owner or a member of the project. */
             assigneeIds?: number[];
             /** @description Tag ids; every tag must belong to the same project. */
@@ -711,6 +751,17 @@ export interface components {
             description: string | null;
             /** @enum {string} */
             status: "DONE" | "TODO" | "IN_PROGRESS";
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /** @enum {string} */
+            type: "TASK" | "BUG" | "STORY";
+            /**
+             * Format: date-time
+             * @description Null when the task has no due date.
+             */
+            dueDate: string | null;
+            /** @description Order inside a board column (ascending). */
+            position: number;
             /** @description Send it back with every update (optimistic concurrency). */
             version: number;
             projectId: number;
@@ -734,11 +785,34 @@ export interface components {
              * @enum {string}
              */
             status?: "DONE" | "TODO" | "IN_PROGRESS";
+            /**
+             * @description Defaults to MEDIUM.
+             * @enum {string}
+             */
+            priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+            /**
+             * @description Defaults to TASK.
+             * @enum {string}
+             */
+            type?: "TASK" | "BUG" | "STORY";
+            /** @description An ISO 8601 date or date-time. On update, `null` clears the due date. */
+            dueDate?: string | null;
             /** @description User ids; every assignee must be the owner or a member of the project. */
             assigneeIds?: number[];
             /** @description Tag ids; every tag must belong to the same project. */
             tagIds?: number[];
             version: number;
+        };
+        MoveTaskDto: {
+            /** @description The version the client based the move on (optimistic concurrency, like an update). */
+            version: number;
+            /**
+             * @description The target column. Defaults to the task's current status.
+             * @enum {string}
+             */
+            status?: "DONE" | "TODO" | "IN_PROGRESS";
+            /** @description Place the task right after this task of the target column; `null` or omitted puts it at the top. */
+            afterId?: number | null;
         };
         CommentResponseDto: {
             id: number;
@@ -1330,13 +1404,17 @@ export interface operations {
         parameters: {
             query: {
                 status?: "DONE" | "TODO" | "IN_PROGRESS";
+                priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+                type?: "TASK" | "BUG" | "STORY";
+                /** @description Only tasks that are past their due date and not done. */
+                overdue?: boolean;
                 assigneeId?: number;
                 tagId?: number;
                 /** @description Only for GET /tasks (across projects); the nested route takes it from the URL. */
                 projectId?: number;
                 /** @description Full-text search over the name, the description and the comments; every word must match, as a prefix. */
                 search?: string;
-                sortBy: "createdAt" | "updatedAt" | "name" | "relevance";
+                sortBy: "createdAt" | "updatedAt" | "name" | "priority" | "dueDate" | "position" | "relevance";
                 order: "asc" | "desc";
                 page: number;
                 limit: number;
@@ -1361,13 +1439,17 @@ export interface operations {
         parameters: {
             query: {
                 status?: "DONE" | "TODO" | "IN_PROGRESS";
+                priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+                type?: "TASK" | "BUG" | "STORY";
+                /** @description Only tasks that are past their due date and not done. */
+                overdue?: boolean;
                 assigneeId?: number;
                 tagId?: number;
                 /** @description Only for GET /tasks (across projects); the nested route takes it from the URL. */
                 projectId?: number;
                 /** @description Full-text search over the name, the description and the comments; every word must match, as a prefix. */
                 search?: string;
-                sortBy: "createdAt" | "updatedAt" | "name" | "relevance";
+                sortBy: "createdAt" | "updatedAt" | "name" | "priority" | "dueDate" | "position" | "relevance";
                 order: "asc" | "desc";
                 page: number;
                 limit: number;
@@ -1467,6 +1549,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateTaskDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailsDto"];
+                };
+            };
+        };
+    };
+    TasksController_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveTaskDto"];
             };
         };
         responses: {

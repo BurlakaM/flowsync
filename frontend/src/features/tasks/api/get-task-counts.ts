@@ -7,7 +7,7 @@ import { tasksKeys } from './tasks-keys';
 /** What narrows the counts: the status is what is being counted, and ordering and paging do not matter. */
 export type TaskCountScope = Pick<
   TaskFilters,
-  'assigneeId' | 'tagId' | 'search'
+  'priority' | 'type' | 'overdue' | 'assigneeId' | 'tagId' | 'search'
 >;
 
 export interface TaskCounts {
@@ -19,7 +19,7 @@ export interface TaskCounts {
 }
 
 /**
- * How many tasks each status has, under the same assignee, tag and search filters as the list. The API has no
+ * How many tasks each status has, under the same filters as the list (all but the status itself). The API has no
  * counting endpoint, but every page carries the total, so one task per status is enough (three tiny requests).
  */
 export function useTaskCounts(

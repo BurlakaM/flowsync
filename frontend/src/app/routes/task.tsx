@@ -14,9 +14,13 @@ import { CommentsSection } from '@/features/comments';
 import { useProject, useRefreshProjects } from '@/features/projects';
 import {
   DeleteTaskDialog,
+  PRIORITY_LABELS,
+  PriorityIcon,
   StatusSelect,
   TagChip,
   TaskFormDialog,
+  TaskMeta,
+  TYPE_LABELS,
   useTags,
   useRefreshTasks,
   useTask,
@@ -128,6 +132,23 @@ export default function TaskRoute() {
                       status={data.status}
                       version={data.version}
                     />
+                  </dd>
+                </div>
+                <div className="space-y-1.5">
+                  <dt className="text-muted-foreground">{t('Priority')}</dt>
+                  <dd className="flex items-center gap-2">
+                    <PriorityIcon priority={data.priority} />
+                    {t(PRIORITY_LABELS[data.priority])}
+                  </dd>
+                </div>
+                <div className="space-y-1.5">
+                  <dt className="text-muted-foreground">{t('Type')}</dt>
+                  <dd>{t(TYPE_LABELS[data.type])}</dd>
+                </div>
+                <div className="space-y-1.5">
+                  <dt className="text-muted-foreground">{t('Due date')}</dt>
+                  <dd>
+                    {data.dueDate ? <TaskMeta task={data} /> : t('No due date')}
                   </dd>
                 </div>
                 <div className="space-y-1.5">

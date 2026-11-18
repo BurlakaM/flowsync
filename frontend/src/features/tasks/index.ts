@@ -14,8 +14,14 @@ export { TaskFormDialog } from './components/task-form-dialog';
 export { TaskList } from './components/task-list';
 export { TaskStatusTabs } from './components/task-status-tabs';
 export { StatusIcon } from './components/status-icon';
+export { PriorityIcon, TaskMeta } from './components/task-meta';
 export { TagChip } from './components/tag-chip';
-export { BOARD_PAGE_SIZE, STATUS_LABELS } from './constants';
+export {
+  BOARD_PAGE_SIZE,
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TYPE_LABELS,
+} from './constants';
 export type {
   AssigneeOption,
   Tag,
@@ -26,6 +32,7 @@ export type {
 } from './types';
 export {
   applyTaskFilters,
+  CLEARED_FILTERS,
   hasActiveFilters,
   parseTaskFilters,
 } from './utils/task-filters';

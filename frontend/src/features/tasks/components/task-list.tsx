@@ -6,6 +6,7 @@ import { formatDateTime, formatRelativeTime } from '@/lib/format-date';
 import type { Task } from '../types';
 import { StatusSelect } from './status-select';
 import { TagChip } from './tag-chip';
+import { TaskMeta } from './task-meta';
 
 interface TaskListProps {
   tasks: Task[];
@@ -35,6 +36,7 @@ export function TaskList({ tasks, onChanged }: TaskListProps) {
             >
               {task.name}
             </Link>
+            <TaskMeta task={task} />
             {task.tags.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {task.tags.map((tag) => (

@@ -14,6 +14,10 @@ const task = (id: number, name: string, status: Task['status']): Task => ({
   name,
   description: null,
   status,
+  priority: 'MEDIUM',
+  type: 'TASK',
+  dueDate: null,
+  position: id * 1024,
   version: 3,
   projectId: 7,
   createdById: 1,
@@ -128,7 +132,7 @@ describe('moving a task with the mutation used by dragging', () => {
       http.get('*/api/projects/7/tasks', () =>
         HttpResponse.json(page([task(1, 'Write docs', 'TODO')])),
       ),
-      http.patch('*/api/tasks/1', () =>
+      http.post('*/api/tasks/1/move', () =>
         HttpResponse.json(
           { statusCode: 403, message: 'Not allowed' },
           { status: 403 },
@@ -144,7 +148,13 @@ describe('moving a task with the mutation used by dragging', () => {
       return (
         <>
           <button
-            onClick={() => move.mutate({ id: 1, status: 'DONE', version: 3 })}
+            onClick={() =>
+              move.mutate({
+                id: 1,
+                target: { status: 'DONE', afterId: null },
+                version: 3,
+              })
+            }
           >
             Drop
           </button>
@@ -169,5 +179,98 @@ describe('moving a task with the mutation used by dragging', () => {
     await waitFor(() =>
       expect(screen.getByTestId('status')).toHaveTextContent('TODO'),
     );
+  });
+});
+
+describe('reordering with the mutation used by dragging', () => {
+  it('shows the new order at once and sends the column and the card it follows', async () => {
+    let body: unknown;
+    server.use(
+      http.get('*/api/projects/7/tasks', () =>
+        HttpResponse.json(
+          page([
+            task(1, 'First', 'TODO'),
+            task(2, 'Second', 'TODO'),
+            task(3, 'Third', 'TODO'),
+          ]),
+        ),
+      ),
+      http.post('*/api/tasks/1/move', async ({ request }) => {
+        body = await request.json();
+        // Never answers in time for the assertion below: the screen must not wait for it.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return HttpResponse.json(task(1, 'First', 'TODO'));
+      }),
+    );
+    const { useMoveTask } = await import('../api/task-mutations');
+
+    function Probe() {
+      const tasks = useProjectTasks(7, filters, 100);
+      const move = useMoveTask();
+      return (
+        <>
+          <button
+            onClick={() =>
+              move.mutate({
+                id: 1,
+                target: { status: 'TODO', afterId: 3 },
+                version: 3,
+              })
+            }
+          >
+            Drop
+          </button>
+          <p data-testid="order">
+            {tasks.data?.items.map((item) => item.id).join(',')}
+          </p>
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('order')).toHaveTextContent('1,2,3'),
+    );
+    await user.click(screen.getByRole('button', { name: 'Drop' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('order')).toHaveTextContent('2,3,1'),
+    );
+    await waitFor(() =>
+      expect(body).toEqual({ version: 3, status: 'TODO', afterId: 3 }),
+    );
+  });
+});
+
+describe('what a card shows', () => {
+  it('shows priority, type and due date, and marks an overdue task', async () => {
+    server.use(
+      http.get('*/api/projects/7/tasks', () =>
+        HttpResponse.json(
+          page([
+            {
+              ...task(1, 'Fix login', 'TODO'),
+              priority: 'URGENT',
+              type: 'BUG',
+              dueDate: '2020-01-02T23:59:59.999Z',
+            },
+            task(2, 'Quiet', 'TODO'),
+          ]),
+        ),
+      ),
+    );
+    renderBoard();
+
+    await screen.findByText('Fix login');
+    expect(screen.getByRole('img', { name: 'Priority: Urgent' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Type: Bug' })).toBeVisible();
+    expect(screen.getByText('Overdue')).toBeVisible();
+    // A medium-priority task of the default type with no due date stays quiet.
+    expect(screen.getAllByRole('img', { name: /Priority:/ })).toHaveLength(1);
   });
 });

@@ -1,13 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import type { Page } from '@/types/api';
-import type {
-  Task,
-  TaskDetails,
-  TaskInput,
-  TaskStatus,
-  TaskUpdate,
-} from '../types';
+import type { Task, TaskDetails, TaskInput, TaskUpdate } from '../types';
+import { applyDrop, type DropTarget } from '../utils/board';
 import { tasksKeys } from './tasks-keys';
 
 export function useCreateTask(projectId: number) {
@@ -45,22 +40,27 @@ export function useDeleteTask(id: number) {
 }
 
 /**
- * Moves a task to another status from the board. The card jumps at once and goes back if the API refuses,
- * because waiting for the answer makes dragging feel broken.
+ * Drops a card at a place on the board (a column and the card it follows). The card jumps at once and goes back
+ * if the API refuses, because waiting for the answer makes dragging feel broken.
  */
 export function useMoveTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       id,
-      status,
+      target,
       version,
     }: {
       id: number;
-      status: TaskStatus;
+      target: DropTarget;
       version: number;
-    }) => apiClient.patch<TaskDetails>(`/tasks/${id}`, { version, status }),
-    onMutate: async ({ id, status }) => {
+    }) =>
+      apiClient.post<TaskDetails>(`/tasks/${id}/move`, {
+        version,
+        status: target.status,
+        afterId: target.afterId,
+      }),
+    onMutate: async ({ id, target }) => {
       await queryClient.cancelQueries({ queryKey: tasksKeys.lists() });
       const snapshots = queryClient.getQueriesData<Page<Task>>({
         queryKey: tasksKeys.lists(),
@@ -70,9 +70,7 @@ export function useMoveTask() {
         (page) =>
           page && {
             ...page,
-            items: page.items.map((task) =>
-              task.id === id ? { ...task, status } : task,
-            ),
+            items: applyDrop(page.items, id, target),
           },
       );
       return { snapshots };

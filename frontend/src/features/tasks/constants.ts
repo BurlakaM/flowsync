@@ -1,5 +1,11 @@
 import { tKey } from '@/i18n/t-key';
-import type { SortOrder, TaskSortBy, TaskStatus } from './types';
+import type {
+  SortOrder,
+  TaskPriority,
+  TaskSortBy,
+  TaskStatus,
+  TaskType,
+} from './types';
 
 export const TASK_STATUSES: readonly TaskStatus[] = [
   'TODO',
@@ -11,6 +17,29 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   TODO: tKey('To do'),
   IN_PROGRESS: tKey('In progress'),
   DONE: tKey('Done'),
+};
+
+// Lowest first: the same order the API sorts by.
+export const TASK_PRIORITIES: readonly TaskPriority[] = [
+  'LOW',
+  'MEDIUM',
+  'HIGH',
+  'URGENT',
+];
+
+export const PRIORITY_LABELS: Record<TaskPriority, string> = {
+  LOW: tKey('Low'),
+  MEDIUM: tKey('Medium'),
+  HIGH: tKey('High'),
+  URGENT: tKey('Urgent'),
+};
+
+export const TASK_TYPES: readonly TaskType[] = ['TASK', 'BUG', 'STORY'];
+
+export const TYPE_LABELS: Record<TaskType, string> = {
+  TASK: tKey('Task'),
+  BUG: tKey('Bug'),
+  STORY: tKey('Story'),
 };
 
 export const TASKS_PAGE_SIZE = 20;
@@ -43,6 +72,18 @@ export const SORT_OPTIONS: readonly SortOption[] = [
     label: tKey('Recently updated'),
     sortBy: 'updatedAt',
     order: 'desc',
+  },
+  {
+    value: 'priority:desc',
+    label: tKey('Highest priority'),
+    sortBy: 'priority',
+    order: 'desc',
+  },
+  {
+    value: 'dueDate:asc',
+    label: tKey('Due soonest'),
+    sortBy: 'dueDate',
+    order: 'asc',
   },
   { value: 'name:asc', label: tKey('Name A–Z'), sortBy: 'name', order: 'asc' },
   {

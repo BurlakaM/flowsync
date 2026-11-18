@@ -1,11 +1,31 @@
-import { ArrowUpDown, Tag as TagIcon, Users, X } from 'lucide-react';
+import {
+  ArrowUpDown,
+  CalendarClock,
+  Flag,
+  Shapes,
+  Tag as TagIcon,
+  Users,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SearchField } from '@/components/form/search-field';
 import { Button } from '@/components/ui/button';
 import { OptionSelect } from '@/components/ui/option-select';
-import { SORT_OPTIONS } from '../constants';
-import type { AssigneeOption, Tag, TaskFilters } from '../types';
-import { hasActiveFilters } from '../utils/task-filters';
+import {
+  PRIORITY_LABELS,
+  SORT_OPTIONS,
+  TASK_PRIORITIES,
+  TASK_TYPES,
+  TYPE_LABELS,
+} from '../constants';
+import type {
+  AssigneeOption,
+  Tag,
+  TaskFilters,
+  TaskPriority,
+  TaskType,
+} from '../types';
+import { CLEARED_FILTERS, hasActiveFilters } from '../utils/task-filters';
 
 interface TaskFiltersProps {
   filters: TaskFilters;
@@ -68,6 +88,56 @@ export function TaskFiltersBar({
       <OptionSelect
         variant="pill"
         tinted
+        prefix={<Flag className="size-4" />}
+        aria-label={t('Priority')}
+        value={filters.priority ?? ''}
+        onValueChange={(value) =>
+          onChange({
+            priority: (value || undefined) as TaskPriority | undefined,
+          })
+        }
+        options={[
+          { value: '', label: t('Any priority') },
+          ...TASK_PRIORITIES.map((priority) => ({
+            value: priority,
+            label: t(PRIORITY_LABELS[priority]),
+          })),
+        ]}
+      />
+
+      <OptionSelect
+        variant="pill"
+        tinted
+        prefix={<Shapes className="size-4" />}
+        aria-label={t('Type')}
+        value={filters.type ?? ''}
+        onValueChange={(value) =>
+          onChange({ type: (value || undefined) as TaskType | undefined })
+        }
+        options={[
+          { value: '', label: t('Any type') },
+          ...TASK_TYPES.map((type) => ({
+            value: type,
+            label: t(TYPE_LABELS[type]),
+          })),
+        ]}
+      />
+
+      <Button
+        variant={filters.overdue ? 'secondary' : 'outline'}
+        size="sm"
+        aria-pressed={filters.overdue === true}
+        onClick={() =>
+          onChange({ overdue: filters.overdue ? undefined : true })
+        }
+      >
+        <CalendarClock data-icon="inline-start" />
+        {t('Overdue')}
+      </Button>
+
+      <OptionSelect
+        variant="pill"
+        tinted
         prefix={<TagIcon className="size-4" />}
         aria-label={t('Tag')}
         value={filters.tagId?.toString() ?? ''}
@@ -96,14 +166,7 @@ export function TaskFiltersBar({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() =>
-            onChange({
-              status: undefined,
-              assigneeId: undefined,
-              tagId: undefined,
-              search: undefined,
-            })
-          }
+          onClick={() => onChange(CLEARED_FILTERS)}
         >
           <X data-icon="inline-start" />
           {t('Clear filters')}

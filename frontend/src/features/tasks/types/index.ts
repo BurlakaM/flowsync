@@ -5,12 +5,21 @@ export type TaskDetails = Schemas['TaskDetailsDto'];
 export type TaskTag = Schemas['TaskTagDto'];
 export type Tag = Schemas['TagResponseDto'];
 export type TaskStatus = Task['status'];
+export type TaskPriority = Task['priority'];
+export type TaskType = Task['type'];
 
 /** What the task form always sends: every field is set, the API accepts any subset when updating. */
 export type TaskInput = Required<
   Pick<
     Schemas['CreateTaskDto'],
-    'name' | 'description' | 'status' | 'assigneeIds' | 'tagIds'
+    | 'name'
+    | 'description'
+    | 'status'
+    | 'priority'
+    | 'type'
+    | 'dueDate'
+    | 'assigneeIds'
+    | 'tagIds'
   >
 >;
 
@@ -23,13 +32,27 @@ export interface AssigneeOption {
   name: string;
 }
 
-/** `relevance` is only meaningful together with a search. */
-export type TaskSortBy = 'createdAt' | 'updatedAt' | 'name' | 'relevance';
+/**
+ * `relevance` is only meaningful together with a search. `position` is the order of the board: the board
+ * asks for it, but it is not something a person picks, so the URL never carries it.
+ */
+export type TaskSortBy =
+  | 'createdAt'
+  | 'updatedAt'
+  | 'name'
+  | 'priority'
+  | 'dueDate'
+  | 'position'
+  | 'relevance';
 export type SortOrder = 'asc' | 'desc';
 
 /** Everything the list of tasks can be narrowed or ordered by; mirrors the query string of the page. */
 export interface TaskFilters {
   status?: TaskStatus;
+  priority?: TaskPriority;
+  type?: TaskType;
+  /** Open tasks that are past their due date. */
+  overdue?: boolean;
   assigneeId?: number;
   tagId?: number;
   search?: string;

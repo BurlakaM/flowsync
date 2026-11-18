@@ -3,10 +3,13 @@ import {
   DndContext,
   KeyboardSensor,
   PointerSensor,
+  pointerWithin,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { GripVertical, MessageSquare } from 'lucide-react';
@@ -18,10 +21,23 @@ import { cn } from '@/lib/utils';
 import { useMoveTask } from '../api/task-mutations';
 import { STATUS_LABELS, TASK_STATUSES } from '../constants';
 import type { Task, TaskStatus } from '../types';
-import { getDropStatus, groupByStatus } from '../utils/board';
+import { getDropTarget, groupByStatus } from '../utils/board';
 import { StatusIcon } from './status-icon';
 import { StatusSelect } from './status-select';
 import { TagChip } from './tag-chip';
+import { TaskMeta } from './task-meta';
+
+/**
+ * Cards are drop targets too (a card can be dropped between two others), and they sit inside a column that is
+ * one as well. The card under the pointer wins over the column around it; with the keyboard there is no pointer,
+ * so the overlap decides.
+ */
+const collisionDetection: CollisionDetection = (args) => {
+  const underPointer = pointerWithin(args);
+  const cards = underPointer.filter((hit) => typeof hit.id === 'number');
+  if (cards.length > 0) return cards;
+  return underPointer.length > 0 ? underPointer : rectIntersection(args);
+};
 
 interface TaskBoardProps {
   tasks: Task[];
@@ -29,8 +45,8 @@ interface TaskBoardProps {
 }
 
 /**
- * Tasks in a column per status; dragging a card to another column changes its status.
- * Dragging is a convenience: every card also has the status select, which works with any input device.
+ * Tasks in a column per status, in the order the API gives (by position). Dragging a card to another column changes
+ * its status, and dropping it between two cards sets its place. Dragging is a convenience: every card also has the status select, which works with any input device.
  */
 export function TaskBoard({ tasks, onChanged }: TaskBoardProps) {
   const move = useMoveTask();
@@ -43,10 +59,10 @@ export function TaskBoard({ tasks, onChanged }: TaskBoardProps) {
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
     const task = tasks.find((item) => item.id === active.id);
-    const status = task && getDropStatus(task.status, over?.id);
-    if (task && status) {
+    const target = task && getDropTarget(tasks, task.id, over?.id);
+    if (task && target) {
       move.mutate(
-        { id: task.id, status, version: task.version },
+        { id: task.id, target, version: task.version },
         { onSuccess: onChanged },
       );
     }
@@ -59,7 +75,11 @@ export function TaskBoard({ tasks, onChanged }: TaskBoardProps) {
           {getErrorMessage(move.error)}
         </p>
       )}
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={collisionDetection}
+        onDragEnd={handleDragEnd}
+      >
         <div className="grid gap-4 md:grid-cols-3">
           {TASK_STATUSES.map((status) => (
             <Column
@@ -131,10 +151,15 @@ function Card({ task, onChanged }: CardProps) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: task.id });
+  // The same box is a drop target: dropping another card on it puts that card next to this one.
+  const { setNodeRef: setDropRef } = useDroppable({ id: task.id });
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        setDropRef(node);
+      }}
       style={
         transform
           ? {
@@ -175,6 +200,7 @@ function Card({ task, onChanged }: CardProps) {
           <GripVertical aria-hidden="true" />
         </Button>
       </div>
+      <TaskMeta task={task} />
       {task.tags.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {task.tags.map((tag) => (

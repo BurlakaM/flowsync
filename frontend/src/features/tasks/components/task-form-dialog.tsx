@@ -27,19 +27,31 @@ import {
 } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { getErrorMessage } from '@/lib/api-client';
 import { getIdentityColor } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 import { useCreateTask, useUpdateTask } from '../api/task-mutations';
-import { STATUS_LABELS, TASK_STATUSES } from '../constants';
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TASK_PRIORITIES,
+  TASK_STATUSES,
+  TASK_TYPES,
+  TYPE_LABELS,
+} from '../constants';
 import type {
   AssigneeOption,
   Tag,
   Task,
   TaskDetails,
+  TaskPriority,
   TaskStatus,
+  TaskType,
 } from '../types';
+import { dueDateFromInput, dueDateToInput } from '../utils/due-date';
+import { PRIORITY_ICONS, TYPE_ICONS } from '../utils/task-icons';
 import { StatusIcon } from './status-icon';
 
 const taskSchema = z.object({
@@ -50,6 +62,10 @@ const taskSchema = z.object({
     .max(200, tKey('Use at most 200 characters')),
   description: z.string().trim().max(5000, tKey('Use at most 5000 characters')),
   status: z.enum(['TODO', 'IN_PROGRESS', 'DONE']),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+  type: z.enum(['TASK', 'BUG', 'STORY']),
+  // A calendar day from the date input (`YYYY-MM-DD`), empty when the task has no due date.
+  dueDate: z.string(),
   assigneeIds: z.array(z.number()),
   tagIds: z.array(z.number()),
 });
@@ -134,6 +150,9 @@ function TaskForm({
       name: task?.name ?? '',
       description: task?.description ?? '',
       status: task?.status ?? 'TODO',
+      priority: task?.priority ?? 'MEDIUM',
+      type: task?.type ?? 'TASK',
+      dueDate: dueDateToInput(task?.dueDate),
       assigneeIds: task?.assignees.map((user) => user.id) ?? [],
       tagIds: task?.tags.map((tag) => tag.id) ?? [],
     },
@@ -148,13 +167,14 @@ function TaskForm({
   ];
 
   const submit = form.handleSubmit((values) => {
+    const input = { ...values, dueDate: dueDateFromInput(values.dueDate) };
     if (task) {
       update.mutate(
-        { ...values, version: task.version },
+        { ...input, version: task.version },
         { onSuccess: onSaved },
       );
     } else {
-      create.mutate(values, { onSuccess: onSaved });
+      create.mutate(input, { onSuccess: onSaved });
     }
   });
 
@@ -205,6 +225,69 @@ function TaskForm({
                 }))}
                 onValueChange={(value) => field.onChange(value as TaskStatus)}
               />
+            </Field>
+          )}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Controller
+            name="priority"
+            control={form.control}
+            render={({ field }) => (
+              <Field>
+                <FieldLabel htmlFor="task-priority">{t('Priority')}</FieldLabel>
+                <OptionSelect
+                  id="task-priority"
+                  value={field.value}
+                  options={TASK_PRIORITIES.map((priority) => {
+                    const Icon = PRIORITY_ICONS[priority];
+                    return {
+                      value: priority,
+                      label: t(PRIORITY_LABELS[priority]),
+                      icon: <Icon aria-hidden="true" className="size-4" />,
+                    };
+                  })}
+                  onValueChange={(value) =>
+                    field.onChange(value as TaskPriority)
+                  }
+                />
+              </Field>
+            )}
+          />
+
+          <Controller
+            name="type"
+            control={form.control}
+            render={({ field }) => (
+              <Field>
+                <FieldLabel htmlFor="task-type">{t('Type')}</FieldLabel>
+                <OptionSelect
+                  id="task-type"
+                  value={field.value}
+                  options={TASK_TYPES.map((type) => {
+                    const Icon = TYPE_ICONS[type];
+                    return {
+                      value: type,
+                      label: t(TYPE_LABELS[type]),
+                      icon: Icon ? (
+                        <Icon aria-hidden="true" className="size-4" />
+                      ) : undefined,
+                    };
+                  })}
+                  onValueChange={(value) => field.onChange(value as TaskType)}
+                />
+              </Field>
+            )}
+          />
+        </div>
+
+        <Controller
+          name="dueDate"
+          control={form.control}
+          render={({ field }) => (
+            <Field>
+              <FieldLabel htmlFor="task-due-date">{t('Due date')}</FieldLabel>
+              <Input {...field} id="task-due-date" type="date" />
             </Field>
           )}
         />

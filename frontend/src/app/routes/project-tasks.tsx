@@ -21,7 +21,9 @@ import {
   useProjectTasks,
   useTaskCounts,
   BOARD_PAGE_SIZE,
+  CLEARED_FILTERS,
   useTags,
+  type TaskFilters,
 } from '@/features/tasks';
 
 interface ProjectTasksProps {
@@ -43,7 +45,11 @@ export function ProjectTasks({ project }: ProjectTasksProps) {
   // Filters, sorting and the page live in the URL: the list can be shared and survives a reload.
   const parsed = parseTaskFilters(params);
   // The columns of the board are the statuses, so a status filter set in the list does not apply to it.
-  const filters = view === 'board' ? { ...parsed, status: undefined } : parsed;
+  // Cards keep the order people gave them by dragging (by position), whatever the list is sorted by.
+  const filters: TaskFilters =
+    view === 'board'
+      ? { ...parsed, status: undefined, sortBy: 'position', order: 'asc' }
+      : parsed;
   const tasks = useProjectTasks(
     project.id,
     filters,
@@ -51,6 +57,9 @@ export function ProjectTasks({ project }: ProjectTasksProps) {
   );
   // The numbers on the status tabs follow the other filters, so they match what a click on a tab shows.
   const counts = useTaskCounts(project.id, {
+    priority: filters.priority,
+    type: filters.type,
+    overdue: filters.overdue,
     assigneeId: filters.assigneeId,
     tagId: filters.tagId,
     search: filters.search,
@@ -134,14 +143,7 @@ export function ProjectTasks({ project }: ProjectTasksProps) {
               <Button
                 variant="outline"
                 onClick={() =>
-                  setParams(
-                    applyTaskFilters(params, {
-                      status: undefined,
-                      assigneeId: undefined,
-                      tagId: undefined,
-                      search: undefined,
-                    }),
-                  )
+                  setParams(applyTaskFilters(params, CLEARED_FILTERS))
                 }
               >
                 {t('Clear filters')}
