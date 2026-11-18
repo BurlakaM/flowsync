@@ -11,6 +11,8 @@ export type DomainEventType =
   /** Reordered inside a column: reaches other browsers, but is not written to the activity feed. */
   | 'task.moved'
   | 'task.deleted'
+  | 'task.linked'
+  | 'task.unlinked'
   | 'comment.created'
   | 'comment.updated'
   | 'comment.deleted'

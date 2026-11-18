@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { subject } from '@casl/ability';
-import { Prisma, TaskStatus } from '@prisma/client';
+import { Prisma, TaskLinkType, TaskStatus } from '@prisma/client';
 import { authorize } from '../../common/casl/authorize';
 import {
   paginationArgs,
@@ -38,6 +38,7 @@ const taskSelect = {
   version: true,
   projectId: true,
   createdById: true,
+  parentId: true,
   createdAt: true,
   updatedAt: true,
   assignees: {
@@ -47,12 +48,13 @@ const taskSelect = {
   tags: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
   // No `_count: { comments }` here on purpose: Prisma turns it into a join with a GROUP BY over the WHOLE
   // comments table, which costs the same whether one task or twenty are listed (see docs/PERFORMANCE.md).
-  // The counts are asked for separately, for the ids on the page only (`withCommentCounts`).
+  // The counts are asked for separately, for the ids on the page only (`withCounts`).
 } satisfies Prisma.TaskSelect;
 
 const taskDetailsSelect = {
   ...taskSelect,
   project: { select: { id: true, name: true } },
+  parent: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
 } satisfies Prisma.TaskSelect;
 
@@ -60,7 +62,18 @@ type TaskRow = Prisma.TaskGetPayload<{ select: typeof taskSelect }>;
 type TaskDetailsRow = Prisma.TaskGetPayload<{
   select: typeof taskDetailsSelect;
 }>;
-type Counted<T> = T & { commentsCount: number };
+/** What is counted for the tasks of a page, with grouped queries limited to their ids (see `withCounts`). */
+type Counted<T> = T & {
+  commentsCount: number;
+  subtasks: { done: number; total: number };
+  openBlockers: number;
+};
+
+const NO_COUNTS = {
+  commentsCount: 0,
+  subtasks: { done: 0, total: 0 },
+  openBlockers: 0,
+};
 
 /** The gap between neighbours on a board: wide enough that many moves fit before a column needs renumbering. */
 const POSITION_STEP = 1024;
@@ -81,8 +94,8 @@ function toResponse(task: Counted<TaskRow>): TaskResponseDto {
 }
 
 function toDetails(task: Counted<TaskDetailsRow>): TaskDetailsDto {
-  const { project, createdBy, ...row } = task;
-  return { ...toResponse(row), project, createdBy };
+  const { project, parent, createdBy, ...row } = task;
+  return { ...toResponse(row), project, parent, createdBy };
 }
 
 @Injectable()
@@ -114,6 +127,7 @@ export class TasksService {
       ...(query.status && { status: query.status }),
       ...(query.priority && { priority: query.priority }),
       ...(query.type && { type: query.type }),
+      ...(query.parentId !== undefined && { parentId: query.parentId }),
       ...(query.overdue && {
         dueDate: { lt: new Date() },
         status: { not: TaskStatus.DONE },
@@ -163,32 +177,60 @@ export class TasksService {
       }),
       this.prisma.task.count({ where }),
     ]);
-    return toPage(
-      (await this.withCommentCounts(tasks)).map(toResponse),
-      total,
-      query,
-    );
+    return toPage((await this.withCounts(tasks)).map(toResponse), total, query);
   }
 
   /**
-   * Adds the number of comments to the given tasks with ONE grouped query limited to their ids, which the
-   * index on comments(task_id, id) answers without reading the comments themselves.
+   * Adds to the given tasks the number of comments, the progress of their subtasks and the number of open
+   * blockers. Each is ONE grouped query limited to their ids (never `_count`, which Prisma turns into a GROUP BY over
+   * the whole table): the indexes on comments(task_id, id), tasks(parent_id) and task_links(to_task_id, type)
+   * answer them without reading anything else.
    */
-  private async withCommentCounts<T extends { id: number }>(
+  private async withCounts<T extends { id: number }>(
     rows: T[],
   ): Promise<Counted<T>[]> {
     if (rows.length === 0) return [];
-    const groups = await this.prisma.comment.groupBy({
-      by: ['taskId'],
-      where: { taskId: { in: rows.map((row) => row.id) } },
-      _count: { _all: true },
-    });
-    const counts = new Map(
-      groups.map((group) => [group.taskId, group._count._all]),
+    const ids = rows.map((row) => row.id);
+    const [comments, subtasks, blockers] = await Promise.all([
+      this.prisma.comment.groupBy({
+        by: ['taskId'],
+        where: { taskId: { in: ids } },
+        _count: { _all: true },
+      }),
+      this.prisma.task.groupBy({
+        by: ['parentId', 'status'],
+        where: { parentId: { in: ids } },
+        _count: { _all: true },
+      }),
+      this.prisma.taskLink.groupBy({
+        by: ['toTaskId'],
+        where: {
+          toTaskId: { in: ids },
+          type: TaskLinkType.BLOCKS,
+          from: { status: { not: TaskStatus.DONE } },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const commentCounts = new Map(
+      comments.map((group) => [group.taskId, group._count._all]),
+    );
+    const progress = new Map<number, { done: number; total: number }>();
+    for (const group of subtasks) {
+      if (group.parentId === null) continue;
+      const entry = progress.get(group.parentId) ?? { done: 0, total: 0 };
+      entry.total += group._count._all;
+      if (group.status === TaskStatus.DONE) entry.done += group._count._all;
+      progress.set(group.parentId, entry);
+    }
+    const blockerCounts = new Map(
+      blockers.map((group) => [group.toTaskId, group._count._all]),
     );
     return rows.map((row) => ({
       ...row,
-      commentsCount: counts.get(row.id) ?? 0,
+      commentsCount: commentCounts.get(row.id) ?? 0,
+      subtasks: progress.get(row.id) ?? { done: 0, total: 0 },
+      openBlockers: blockerCounts.get(row.id) ?? 0,
     }));
   }
 
@@ -212,7 +254,7 @@ export class TasksService {
       select: taskSelect,
     });
     const byId = new Map(
-      (await this.withCommentCounts(rows)).map((row) => [row.id, row]),
+      (await this.withCounts(rows)).map((row) => [row.id, row]),
     );
     const items = pageIds.flatMap((id) => {
       const row = byId.get(id);
@@ -229,6 +271,7 @@ export class TasksService {
     await this.projects.assertAccess(userId, projectId);
     await this.assertAssigneesAreMembers(projectId, dto.assigneeIds);
     await this.assertTagsBelongToProject(projectId, dto.tagIds);
+    if (dto.parentId) await this.assertCanBeSubtask(projectId, dto.parentId);
 
     const task = await this.events.transact(async (tx, emit) => {
       const status = dto.status ?? TaskStatus.TODO;
@@ -244,6 +287,7 @@ export class TasksService {
           position: await this.endPosition(tx, projectId, status),
           project: { connect: { id: projectId } },
           createdBy: { connect: { id: userId } },
+          ...(dto.parentId && { parent: { connect: { id: dto.parentId } } }),
           ...(dto.assigneeIds?.length && {
             assignees: {
               create: dto.assigneeIds.map((assigneeId) => ({
@@ -267,13 +311,14 @@ export class TasksService {
           name: created.name,
           status: created.status,
           priority: created.priority,
+          ...(created.parentId !== null && { parentId: created.parentId }),
           assigneeIds: created.assignees.map((assignee) => assignee.user.id),
         },
       });
       return created;
     });
-    // A task that was just made has no comments yet.
-    return toDetails({ ...task, commentsCount: 0 });
+    // A task that was just made has no comments, subtasks or blockers yet.
+    return toDetails({ ...task, ...NO_COUNTS });
   }
 
   async get(userId: number, id: number): Promise<TaskDetailsDto> {
@@ -282,7 +327,7 @@ export class TasksService {
       select: taskDetailsSelect,
     });
     if (!task) throw new NotFoundException('Task not found');
-    return toDetails((await this.withCommentCounts([task]))[0]);
+    return toDetails((await this.withCounts([task]))[0]);
   }
 
   async update(
@@ -294,6 +339,9 @@ export class TasksService {
     const { projectId } = before;
     await this.assertAssigneesAreMembers(projectId, dto.assigneeIds);
     await this.assertTagsBelongToProject(projectId, dto.tagIds);
+    if (dto.parentId) {
+      await this.assertCanBeSubtask(projectId, dto.parentId, id);
+    }
 
     const task = await this.updateIfCurrent(id, async (tx, emit) => {
       // The check and the write are one statement: two concurrent updates cannot both win.
@@ -306,6 +354,12 @@ export class TasksService {
           priority: dto.priority,
           type: dto.type,
           dueDate: toDueDate(dto.dueDate),
+          ...(dto.parentId !== undefined && {
+            parent:
+              dto.parentId === null
+                ? { disconnect: true }
+                : { connect: { id: dto.parentId } },
+          }),
           // Changing the column through an update puts the task at the bottom of the new one.
           ...(dto.status !== undefined &&
             dto.status !== before.status && {
@@ -330,7 +384,7 @@ export class TasksService {
       emit(this.updatedEvent(userId, before, updated));
       return updated;
     });
-    return toDetails((await this.withCommentCounts([task]))[0]);
+    return toDetails((await this.withCounts([task]))[0]);
   }
 
   /**
@@ -407,7 +461,7 @@ export class TasksService {
       );
       return updated;
     });
-    return toDetails((await this.withCommentCounts([task]))[0]);
+    return toDetails((await this.withCounts([task]))[0]);
   }
 
   /** The bottom of a column: one step below its last task. */
@@ -530,6 +584,7 @@ export class TasksService {
       before.name !== after.name && 'name',
       before.description !== after.description && 'description',
       before.status !== after.status && 'status',
+      before.parentId !== after.parentId && 'parent',
       before.priority !== after.priority && 'priority',
       before.type !== after.type && 'type',
       before.dueDate?.getTime() !== after.dueDate?.getTime() && 'dueDate',
@@ -568,6 +623,7 @@ export class TasksService {
         priority: true,
         type: true,
         dueDate: true,
+        parentId: true,
         projectId: true,
         createdById: true,
         assignees: { select: { userId: true } },
@@ -577,6 +633,41 @@ export class TasksService {
     });
     if (!task) throw new NotFoundException('Task not found');
     return task;
+  }
+
+  /**
+   * A task may become a subtask of `parentId` when the parent is in the same project and is not a subtask
+   * itself, and the task has no subtasks of its own: nesting stops at one level, so a board and a progress bar
+   * never have to follow a tree.
+   */
+  private async assertCanBeSubtask(
+    projectId: number,
+    parentId: number,
+    taskId?: number,
+  ): Promise<void> {
+    if (parentId === taskId) {
+      throw new BadRequestException('A task cannot be its own subtask');
+    }
+    const parent = await this.prisma.task.findFirst({
+      where: { id: parentId, projectId },
+      select: { parentId: true },
+    });
+    if (!parent) {
+      throw new BadRequestException(
+        'The parent task must be in the same project',
+      );
+    }
+    if (parent.parentId !== null) {
+      throw new BadRequestException('A subtask cannot have subtasks');
+    }
+    if (
+      taskId !== undefined &&
+      (await this.prisma.task.count({ where: { parentId: taskId } })) > 0
+    ) {
+      throw new BadRequestException(
+        'A task that has subtasks cannot become a subtask',
+      );
+    }
   }
 
   private async assertAssigneesAreMembers(

@@ -46,6 +46,14 @@ export class CreateTaskDto {
   @IsISO8601()
   dueDate?: string | null;
 
+  /**
+   * Makes the task a subtask of this one (same project; subtasks nest one level only). On update, `null`
+   * turns a subtask back into an ordinary task.
+   */
+  @IsOptional()
+  @IsInt()
+  parentId?: number | null;
+
   /** User ids; every assignee must be the owner or a member of the project. */
   @IsOptional()
   @IsArray()

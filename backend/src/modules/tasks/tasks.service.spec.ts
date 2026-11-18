@@ -29,6 +29,8 @@ function taskRow(overrides: Record<string, unknown> = {}) {
     position: 1024,
     version: 1,
     projectId: 3,
+    parentId: null,
+    parent: null,
     createdById: 1,
     createdAt: date,
     updatedAt: date,
@@ -53,6 +55,9 @@ describe('TasksService', () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
+    // No subtasks and no blockers anywhere unless a test says otherwise.
+    (prisma.task.groupBy as unknown as Mock).mockResolvedValue([] as never);
+    (prisma.taskLink.groupBy as unknown as Mock).mockResolvedValue([] as never);
     prisma.task.aggregate.mockResolvedValue({
       _max: { position: null },
     } as never);
@@ -301,6 +306,7 @@ describe('TasksService', () => {
         priority: 'MEDIUM',
         type: 'TASK',
         dueDate: null,
+        parentId: null,
         projectId: 3,
         createdById: 1,
         assignees: [],
@@ -431,6 +437,7 @@ describe('TasksService', () => {
       priority: 'MEDIUM',
       type: 'TASK',
       dueDate: null,
+      parentId: null,
       projectId: 3,
       createdById: 1,
       assignees: [{ userId: 5 }],
@@ -737,6 +744,7 @@ describe('TasksService', () => {
         priority: 'MEDIUM',
         type: 'TASK',
         dueDate: date,
+        parentId: null,
         projectId: 3,
         createdById: 1,
         assignees: [],
@@ -763,6 +771,7 @@ describe('TasksService', () => {
         priority: 'MEDIUM',
         type: 'TASK',
         dueDate: null,
+        parentId: null,
         projectId: 3,
         createdById: 1,
         assignees: [],
@@ -793,6 +802,7 @@ describe('TasksService', () => {
         priority: 'MEDIUM',
         type: 'TASK',
         dueDate: null,
+        parentId: null,
         projectId: 3,
         createdById: 1,
         assignees: [{ userId: 5 }],
@@ -858,6 +868,7 @@ describe('TasksService', () => {
         priority: 'MEDIUM',
         type: 'TASK',
         dueDate: null,
+        parentId: null,
         projectId: 3,
         createdById: 1,
         assignees: [],
@@ -1013,6 +1024,173 @@ describe('TasksService', () => {
       await expect(
         service.move(1, 9, { version: 1, afterId: null }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('subtasks', () => {
+    it('adds the progress of the subtasks and the open blockers, counted for the listed ids only', async () => {
+      prisma.task.findMany.mockResolvedValue([taskRow()] as never);
+      prisma.task.count.mockResolvedValue(1);
+      (prisma.task.groupBy as unknown as Mock).mockResolvedValue([
+        { parentId: 1, status: 'DONE', _count: { _all: 2 } },
+        { parentId: 1, status: 'TODO', _count: { _all: 1 } },
+      ] as never);
+      (prisma.taskLink.groupBy as unknown as Mock).mockResolvedValue([
+        { toTaskId: 1, _count: { _all: 1 } },
+      ] as never);
+
+      const page = await service.list(1, query());
+
+      expect(page.items[0]).toMatchObject({
+        subtasks: { done: 2, total: 3 },
+        openBlockers: 1,
+      });
+      const subtaskQuery = (prisma.task.groupBy as unknown as Mock).mock
+        .calls[0][0];
+      expect(subtaskQuery.where).toEqual({ parentId: { in: [1] } });
+      const blockerQuery = (prisma.taskLink.groupBy as unknown as Mock).mock
+        .calls[0][0];
+      expect(blockerQuery.where).toEqual({
+        toTaskId: { in: [1] },
+        type: 'BLOCKS',
+        // A blocker that is done does not block anything any more.
+        from: { status: { not: 'DONE' } },
+      });
+    });
+
+    it('reports no subtasks and no blockers for a task that has none', async () => {
+      prisma.task.findMany.mockResolvedValue([taskRow()] as never);
+      prisma.task.count.mockResolvedValue(1);
+
+      const page = await service.list(1, query());
+
+      expect(page.items[0]).toMatchObject({
+        subtasks: { done: 0, total: 0 },
+        openBlockers: 0,
+      });
+    });
+
+    it('lists the subtasks of one task', async () => {
+      prisma.task.findMany.mockResolvedValue([]);
+      prisma.task.count.mockResolvedValue(0);
+
+      await service.list(1, query({ parentId: 5 }));
+
+      expect(prisma.task.findMany.mock.calls[0][0]?.where).toMatchObject({
+        parentId: 5,
+      });
+    });
+
+    it('creates a subtask under a parent of the same project', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce({ parentId: null } as never);
+      prisma.task.create.mockResolvedValue(taskRow({ parentId: 7 }) as never);
+
+      await service.create(1, 3, { name: 'Sub', parentId: 7 });
+
+      expect(prisma.task.findFirst.mock.calls[0][0]?.where).toEqual({
+        id: 7,
+        projectId: 3,
+      });
+      expect(prisma.task.create.mock.calls[0][0].data).toMatchObject({
+        parent: { connect: { id: 7 } },
+      });
+      expect(publish.mock.calls[0][0].data.parentId).toBe(7);
+    });
+
+    it('refuses a parent that is in another project or does not exist', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create(1, 3, { name: 'Sub', parentId: 99 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.task.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses a parent that is a subtask itself: nesting stops at one level', async () => {
+      prisma.task.findFirst.mockResolvedValueOnce({ parentId: 4 } as never);
+
+      await expect(
+        service.create(1, 3, { name: 'Sub', parentId: 7 }),
+      ).rejects.toThrow('A subtask cannot have subtasks');
+    });
+
+    describe('on update', () => {
+      beforeEach(() => {
+        prisma.task.update.mockResolvedValue(taskRow() as never);
+      });
+      const access = (parentId: number | null = null) =>
+        prisma.task.findFirst.mockResolvedValueOnce({
+          id: 1,
+          name: 'T',
+          description: null,
+          status: 'TODO',
+          priority: 'MEDIUM',
+          type: 'TASK',
+          dueDate: null,
+          parentId,
+          projectId: 3,
+          createdById: 1,
+          assignees: [],
+          tags: [],
+          project: { ownerId: 1 },
+        } as never);
+
+      it('turns a task into a subtask and says so in the activity', async () => {
+        access();
+        prisma.task.findFirst.mockResolvedValueOnce({
+          parentId: null,
+        } as never);
+        prisma.task.count.mockResolvedValue(0);
+        prisma.task.update.mockResolvedValue(taskRow({ parentId: 7 }) as never);
+
+        await service.update(1, 1, { version: 1, parentId: 7 });
+
+        expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
+          parent: { connect: { id: 7 } },
+        });
+        expect(publish.mock.calls[0][0].data.changed).toContain('parent');
+      });
+
+      it('turns a subtask back into a task when parentId is null', async () => {
+        access(7);
+
+        await service.update(1, 1, { version: 1, parentId: null });
+
+        expect(prisma.task.update.mock.calls[0][0].data).toMatchObject({
+          parent: { disconnect: true },
+        });
+      });
+
+      it('leaves the parent alone when parentId is omitted', async () => {
+        access(7);
+
+        await service.update(1, 1, { version: 1, name: 'X' });
+
+        expect(prisma.task.update.mock.calls[0][0].data).not.toHaveProperty(
+          'parent',
+        );
+      });
+
+      it('refuses to make a task its own subtask', async () => {
+        access();
+
+        await expect(
+          service.update(1, 1, { version: 1, parentId: 1 }),
+        ).rejects.toThrow('A task cannot be its own subtask');
+      });
+
+      it('refuses to make a task that has subtasks a subtask', async () => {
+        access();
+        prisma.task.findFirst.mockResolvedValueOnce({
+          parentId: null,
+        } as never);
+        prisma.task.count.mockResolvedValue(2);
+
+        await expect(
+          service.update(1, 1, { version: 1, parentId: 7 }),
+        ).rejects.toThrow('A task that has subtasks cannot become a subtask');
+        expect(prisma.task.update).not.toHaveBeenCalled();
+      });
     });
   });
 });

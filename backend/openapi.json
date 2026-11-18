@@ -812,6 +812,15 @@
             }
           },
           {
+            "name": "parentId",
+            "required": false,
+            "in": "query",
+            "description": "Only the subtasks of this task.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
             "name": "overdue",
             "required": false,
             "in": "query",
@@ -981,6 +990,15 @@
                 "BUG",
                 "STORY"
               ]
+            }
+          },
+          {
+            "name": "parentId",
+            "required": false,
+            "in": "query",
+            "description": "Only the subtasks of this task.",
+            "schema": {
+              "type": "number"
             }
           },
           {
@@ -1294,6 +1312,117 @@
         "summary": "Moves a card to a column and a place in it (drag and drop on the board). Any member may do it.",
         "tags": [
           "tasks"
+        ]
+      }
+    },
+    "/api/tasks/{taskId}/links": {
+      "get": {
+        "operationId": "TaskLinksController_list",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskLinkResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Every link of the task, in both directions.",
+        "tags": [
+          "task links"
+        ]
+      },
+      "post": {
+        "operationId": "TaskLinksController_create",
+        "parameters": [
+          {
+            "name": "taskId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskLinkDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskLinkResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Any member of the project can link its tasks.",
+        "tags": [
+          "task links"
+        ]
+      }
+    },
+    "/api/links/{id}": {
+      "delete": {
+        "operationId": "TaskLinksController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "task links"
         ]
       }
     },
@@ -2708,6 +2837,21 @@
           "name"
         ]
       },
+      "SubtaskProgressDto": {
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "done",
+          "total"
+        ]
+      },
       "TaskResponseDto": {
         "type": "object",
         "properties": {
@@ -2783,6 +2927,18 @@
           "commentsCount": {
             "type": "number"
           },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null for an ordinary task; the id of the parent for a subtask."
+          },
+          "subtasks": {
+            "$ref": "#/components/schemas/SubtaskProgressDto"
+          },
+          "openBlockers": {
+            "type": "number",
+            "description": "How many unfinished tasks block this one (a task that blocks it and is not done yet)."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2807,6 +2963,9 @@
           "assignees",
           "tags",
           "commentsCount",
+          "parentId",
+          "subtasks",
+          "openBlockers",
           "createdAt",
           "updatedAt"
         ]
@@ -2873,6 +3032,11 @@
             "nullable": true,
             "description": "An ISO 8601 date or date-time. On update, `null` clears the due date."
           },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Makes the task a subtask of this one (same project; subtasks nest one level only). On update, `null`\nturns a subtask back into an ordinary task."
+          },
           "assigneeIds": {
             "description": "User ids; every assignee must be the owner or a member of the project.",
             "uniqueItems": true,
@@ -2897,6 +3061,21 @@
         ]
       },
       "TaskProjectDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "TaskParentDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -2986,6 +3165,18 @@
           "commentsCount": {
             "type": "number"
           },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Null for an ordinary task; the id of the parent for a subtask."
+          },
+          "subtasks": {
+            "$ref": "#/components/schemas/SubtaskProgressDto"
+          },
+          "openBlockers": {
+            "type": "number",
+            "description": "How many unfinished tasks block this one (a task that blocks it and is not done yet)."
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2996,6 +3187,16 @@
           },
           "project": {
             "$ref": "#/components/schemas/TaskProjectDto"
+          },
+          "parent": {
+            "nullable": true,
+            "description": "The task this one is a subtask of.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskParentDto"
+              }
+            ]
           },
           "createdBy": {
             "nullable": true,
@@ -3022,9 +3223,13 @@
           "assignees",
           "tags",
           "commentsCount",
+          "parentId",
+          "subtasks",
+          "openBlockers",
           "createdAt",
           "updatedAt",
           "project",
+          "parent",
           "createdBy"
         ]
       },
@@ -3071,6 +3276,11 @@
             "type": "string",
             "nullable": true,
             "description": "An ISO 8601 date or date-time. On update, `null` clears the due date."
+          },
+          "parentId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Makes the task a subtask of this one (same project; subtasks nest one level only). On update, `null`\nturns a subtask back into an ordinary task."
           },
           "assigneeIds": {
             "description": "User ids; every assignee must be the owner or a member of the project.",
@@ -3124,6 +3334,95 @@
         },
         "required": [
           "version"
+        ]
+      },
+      "LinkedTaskDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DONE",
+              "TODO",
+              "IN_PROGRESS"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status"
+        ]
+      },
+      "TaskLinkResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "type": {
+            "enum": [
+              "BLOCKS",
+              "DUPLICATES",
+              "RELATES"
+            ],
+            "type": "string"
+          },
+          "direction": {
+            "description": "`outgoing`: the task of the URL is the source (\"blocks\"); `incoming`: it is the target (\"blocked by\").",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "description": "The task at the other end.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LinkedTaskDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "direction",
+          "task",
+          "createdAt"
+        ]
+      },
+      "CreateTaskLinkDto": {
+        "type": "object",
+        "properties": {
+          "toTaskId": {
+            "type": "number",
+            "description": "The other task; it must be in the same project."
+          },
+          "type": {
+            "type": "string",
+            "description": "\"this task <type> the other one\": BLOCKS, DUPLICATES or RELATES.",
+            "enum": [
+              "BLOCKS",
+              "DUPLICATES",
+              "RELATES"
+            ]
+          }
+        },
+        "required": [
+          "toTaskId",
+          "type"
         ]
       },
       "CommentResponseDto": {

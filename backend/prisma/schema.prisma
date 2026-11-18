@@ -61,6 +61,7 @@ model User {
   ownedProjects Project[]       @relation("ProjectOwner")
   memberships   ProjectMember[]
   createdTasks  Task[]          @relation("TaskCreator")
+  createdLinks  TaskLink[]      @relation("TaskLinkCreator")
   assignments   TaskAssignee[]
   comments      Comment[]
   refreshTokens RefreshToken[]
@@ -122,10 +123,17 @@ model Task {
   version     Int          @default(1)
   projectId   Int          @map("project_id")
   createdById Int?         @map("created_by_id")
+  /// Subtasks nest one level only (a subtask cannot have subtasks); the service enforces it.
+  parentId    Int?         @map("parent_id")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
   project   Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  // Deleting a task deletes its subtasks.
+  parent    Task?          @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks  Task[]         @relation("Subtasks")
+  linksFrom TaskLink[]     @relation("LinkFrom")
+  linksTo   TaskLink[]     @relation("LinkTo")
   // Deleting the author keeps the task.
   createdBy User?          @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
   assignees TaskAssignee[]
@@ -135,7 +143,34 @@ model Task {
   @@index([projectId, status, position])
   @@index([projectId, dueDate])
   @@index([createdById])
+  @@index([parentId])
   @@map("tasks")
+}
+
+enum TaskLinkType {
+  BLOCKS
+  DUPLICATES
+  RELATES
+
+  @@map("task_link_type")
+}
+
+/// "from <type> to": `from` BLOCKS `to` means `to` waits for `from`. Both tasks are in the same project.
+model TaskLink {
+  id          Int          @id @default(autoincrement())
+  fromTaskId  Int          @map("from_task_id")
+  toTaskId    Int          @map("to_task_id")
+  type        TaskLinkType
+  createdById Int?         @map("created_by_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+
+  from      Task  @relation("LinkFrom", fields: [fromTaskId], references: [id], onDelete: Cascade)
+  to        Task  @relation("LinkTo", fields: [toTaskId], references: [id], onDelete: Cascade)
+  createdBy User? @relation("TaskLinkCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([fromTaskId, toTaskId, type])
+  @@index([toTaskId, type])
+  @@map("task_links")
 }
 
 model TaskAssignee {

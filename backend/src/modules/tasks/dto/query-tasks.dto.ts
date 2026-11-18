@@ -36,6 +36,12 @@ export class QueryTasksDto extends PaginationQueryDto {
   @IsEnum(TaskType)
   type?: TaskType;
 
+  /** Only the subtasks of this task. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  parentId?: number;
+
   /** Only tasks that are past their due date and not done. */
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')
