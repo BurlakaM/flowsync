@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
+import { LLM_ADAPTER, type LlmAdapter } from '../../src/common/llm/llm.types';
 import {
   OBJECT_STORE,
   type ObjectStore,
@@ -22,6 +23,8 @@ export async function createTestApp(
   options: {
     mailTransport?: MailTransport;
     objectStore?: ObjectStore;
+    /** A fake model; without it AI features are off. */
+    llmAdapter?: LlmAdapter;
     /** Connects live updates through Redis, as several API instances do in production. */
     redisUrl?: string;
   } = {},
@@ -32,6 +35,9 @@ export async function createTestApp(
   }
   if (options.objectStore) {
     builder.overrideProvider(OBJECT_STORE).useValue(options.objectStore);
+  }
+  if (options.llmAdapter) {
+    builder.overrideProvider(LLM_ADAPTER).useValue(options.llmAdapter);
   }
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication();

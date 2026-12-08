@@ -68,6 +68,7 @@ model User {
   userTokens    UserToken[]
   auditLogs     AuditLog[]
   notifications Notification[]
+  aiUsage       AiUsage[]
 
   @@map("users")
 }
@@ -324,4 +325,26 @@ model UserToken {
 
   @@index([userId, type])
   @@map("user_tokens")
+}
+
+/// One request to an AI model: what it cost and how it ended. Also what the daily limit counts.
+model AiUsage {
+  id           Int      @id @default(autoincrement())
+  userId       Int      @map("user_id")
+  /// Not a relation on purpose: the cost stays on record after the task is deleted.
+  taskId       Int      @map("task_id")
+  provider     String
+  model        String
+  /// "pending" until the call ends, then "ok", "error" or the kind of provider failure.
+  outcome      String   @default("pending")
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  toolCalls    Int      @default(0) @map("tool_calls")
+  durationMs   Int      @default(0) @map("duration_ms")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("ai_usage")
 }

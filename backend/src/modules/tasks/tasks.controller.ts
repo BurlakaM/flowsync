@@ -19,10 +19,15 @@ import {
 } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuthenticatedUser } from '../../common/types/authenticated-user.type';
+import { CreateSubtasksDto } from './dto/create-subtasks.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { MoveTaskDto } from './dto/move-task.dto';
 import { QueryTasksDto } from './dto/query-tasks.dto';
-import { TaskDetailsDto, TaskPageDto } from './dto/task-response.dto';
+import {
+  TaskDetailsDto,
+  TaskPageDto,
+  TaskResponseDto,
+} from './dto/task-response.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { TasksService } from './tasks.service';
 
@@ -58,6 +63,17 @@ export class TasksController {
     @Body() dto: CreateTaskDto,
   ) {
     return this.tasks.create(user.id, projectId, dto);
+  }
+
+  /** Adds several subtasks in one step: all of them or none. Any member of the project may do it. */
+  @ApiCreatedResponse({ type: [TaskResponseDto] })
+  @Post('tasks/:id/subtasks')
+  createSubtasks(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateSubtasksDto,
+  ) {
+    return this.tasks.createSubtasks(user.id, id, dto);
   }
 
   @ApiOkResponse({ type: TaskDetailsDto })

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PROVIDER_PRESETS, type LlmSettings } from '../common/llm/providers';
 import type { Env } from './env.schema';
 
 // Used when CORS_ORIGINS is not set: the local frontends (docker, CRA, Vite).
@@ -75,6 +76,41 @@ export class AppConfigService {
   /** Undefined means "no Redis": jobs then run inside the API process. */
   get redisUrl(): string | undefined {
     return this.config.get('REDIS_URL', { infer: true });
+  }
+
+  /** Null means "no provider": AI features are off and the rest of the application works. */
+  get llm(): LlmSettings | null {
+    const provider = this.config.get('AI_PROVIDER', { infer: true });
+    const preset = PROVIDER_PRESETS[provider];
+    const apiKey = this.config.get('AI_API_KEY', { infer: true });
+    const model = this.config.get('AI_MODEL', { infer: true }) ?? preset.model;
+    if ((preset.keyRequired && !apiKey) || !model) return null;
+
+    const effort = this.config.get('AI_REASONING_EFFORT', { infer: true });
+    return {
+      provider,
+      model,
+      apiKey,
+      baseUrl:
+        this.config.get('AI_BASE_URL', { infer: true }) ?? preset.baseUrl,
+      maxOutputTokens:
+        this.config.get('AI_MAX_OUTPUT_TOKENS', { infer: true }) ??
+        preset.maxOutputTokens,
+      reasoningEffort: effort === 'off' ? undefined : effort,
+      jsonMode: this.config.get('AI_JSON_MODE', { infer: true }),
+    };
+  }
+
+  get aiTools(): boolean {
+    return this.config.get('AI_TOOLS', { infer: true });
+  }
+
+  get aiTimeoutMs(): number {
+    return this.config.get('AI_TIMEOUT_MS', { infer: true });
+  }
+
+  get aiDailyLimit(): number {
+    return this.config.get('AI_DAILY_LIMIT_PER_USER', { infer: true });
   }
 
   get rateLimitPerMinute(): number {

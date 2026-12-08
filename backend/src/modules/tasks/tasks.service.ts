@@ -20,6 +20,7 @@ import {
 import { PrismaService } from '../../database/prisma.service';
 import { ProjectsService } from '../projects/projects.service';
 import { TasksSearchService } from './tasks-search.service';
+import { CreateSubtasksDto } from './dto/create-subtasks.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { MoveTaskDto } from './dto/move-task.dto';
 import { QueryTasksDto } from './dto/query-tasks.dto';
@@ -79,6 +80,9 @@ const NO_COUNTS = {
 const POSITION_STEP = 1024;
 /** Below this gap two neighbours are about to collide in floating point, so the column is renumbered first. */
 const MIN_POSITION_GAP = 1e-6;
+
+/** How many existing tasks a similarity search returns. */
+const SIMILAR_LIMIT = 10;
 
 /** `undefined` leaves the due date alone, `null` clears it. */
 function toDueDate(value: string | null | undefined): Date | null | undefined {
@@ -319,6 +323,95 @@ export class TasksService {
     });
     // A task that was just made has no comments, subtasks or blockers yet.
     return toDetails({ ...task, ...NO_COUNTS });
+  }
+
+  /**
+   * Adds several subtasks at once: all of them or none. The author is the caller and everything else is the
+   * default of an ordinary new task.
+   */
+  async createSubtasks(
+    userId: number,
+    parentId: number,
+    dto: CreateSubtasksDto,
+  ): Promise<TaskResponseDto[]> {
+    const { projectId } = await this.assertTaskAccess(userId, parentId);
+    await this.assertCanBeSubtask(projectId, parentId);
+
+    const tasks = await this.events.transact(async (tx, emit) => {
+      const first = await this.endPosition(tx, projectId, TaskStatus.TODO);
+      const created: TaskRow[] = [];
+      // One by one: the order of the list is the order on the board.
+      for (const [index, item] of dto.items.entries()) {
+        const task = await tx.task.create({
+          data: {
+            name: item.name,
+            description: item.description,
+            priority: item.priority,
+            position: first + index * POSITION_STEP,
+            project: { connect: { id: projectId } },
+            createdBy: { connect: { id: userId } },
+            parent: { connect: { id: parentId } },
+          },
+          select: taskSelect,
+        });
+        emit({
+          type: 'task.created',
+          actorId: userId,
+          projectId,
+          entityType: 'Task',
+          entityId: task.id,
+          data: {
+            name: task.name,
+            status: task.status,
+            priority: task.priority,
+            parentId,
+            assigneeIds: [],
+          },
+        });
+        created.push(task);
+      }
+      return created;
+    });
+    return tasks.map((task) => toResponse({ ...task, ...NO_COUNTS }));
+  }
+
+  /**
+   * For other modules (AI suggestions): a task that may get subtasks, and the names of those it has.
+   */
+  async subtaskContext(userId: number, id: number) {
+    const task = await this.assertTaskAccess(userId, id);
+    if (task.parentId !== null) {
+      throw new BadRequestException('A subtask cannot have subtasks');
+    }
+    const subtasks = await this.prisma.task.findMany({
+      where: { parentId: id },
+      select: { name: true },
+      orderBy: { position: 'asc' },
+      take: 50,
+    });
+    return { task, subtaskNames: subtasks.map((subtask) => subtask.name) };
+  }
+
+  /**
+   * Tasks of ONE project that match the words, best first. The caller has already checked that the user
+   * may see this project.
+   */
+  async findSimilar(
+    projectId: number,
+    query: string,
+  ): Promise<{ name: string; status: TaskStatus }[]> {
+    const ids = (await this.search.rankedIds(query, [projectId])).slice(
+      0,
+      SIMILAR_LIMIT,
+    );
+    if (ids.length === 0) return [];
+    const tasks = await this.prisma.task.findMany({
+      where: { id: { in: ids }, projectId },
+      select: { id: true, name: true, status: true },
+    });
+    return tasks
+      .sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+      .map(({ name, status }) => ({ name, status }));
   }
 
   async get(userId: number, id: number): Promise<TaskDetailsDto> {

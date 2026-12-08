@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AiModule } from './modules/ai/ai.module';
+import { LlmModule } from './common/llm/llm.module';
 import { LoggerModule } from 'nestjs-pino';
 import { resolveRequestId } from './common/request-id';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
@@ -60,6 +62,7 @@ import { UsersModule } from './modules/users/users.module';
     PrismaModule,
     EventsModule,
     StorageModule,
+    LlmModule,
     AuthModule,
     UsersModule,
     ProjectsModule,
@@ -69,6 +72,7 @@ import { UsersModule } from './modules/users/users.module';
     ActivityModule,
     NotificationsModule,
     RealtimeModule,
+    AiModule,
     HealthModule,
   ],
   providers: [

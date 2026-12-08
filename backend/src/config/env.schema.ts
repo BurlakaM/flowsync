@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LLM_PROVIDERS, PROVIDER_PRESETS } from '../common/llm/providers';
 
 const LOG_LEVELS = [
   'fatal',
@@ -102,8 +103,66 @@ export const envSchema = z
         .default('true')
         .transform((value) => value === 'true'),
     ),
+    /**
+     * AI features (subtask suggestions). Switched on by AI_API_KEY; `ollama` and `custom` need no key.
+     * Changing the provider needs only these variables, no code (see backend/.env.example).
+     */
+    AI_PROVIDER: z.preprocess(
+      blankIsUnset,
+      z.enum(LLM_PROVIDERS).default('groq'),
+    ),
+    AI_API_KEY: optional(z.string().min(1)),
+    /** Required for providers without a default model. */
+    AI_MODEL: optional(z.string().min(1)),
+    AI_BASE_URL: optional(z.url()),
+    AI_MAX_OUTPUT_TOKENS: optional(z.coerce.number().int().min(256)),
+    AI_REASONING_EFFORT: z.preprocess(
+      blankIsUnset,
+      z.enum(['off', 'low', 'medium', 'high']).default('low'),
+    ),
+    /** `object` for servers that cannot enforce a JSON schema. */
+    AI_JSON_MODE: z.preprocess(
+      blankIsUnset,
+      z.enum(['schema', 'object']).default('schema'),
+    ),
+    /** Lets the model search the project's tasks before it answers. */
+    AI_TOOLS: z.preprocess(
+      blankIsUnset,
+      z
+        .enum(['true', 'false'])
+        .default('true')
+        .transform((value) => value === 'true'),
+    ),
+    /** The deadline for one suggestion, all model calls together. */
+    AI_TIMEOUT_MS: z.preprocess(
+      blankIsUnset,
+      z.coerce.number().int().min(1000).default(45_000),
+    ),
+    /** Suggestions per user in any 24 hours. */
+    AI_DAILY_LIMIT_PER_USER: z.preprocess(
+      blankIsUnset,
+      z.coerce.number().int().min(1).default(20),
+    ),
   })
   .superRefine((env, ctx) => {
+    const preset = PROVIDER_PRESETS[env.AI_PROVIDER];
+    const wanted = env.AI_API_KEY !== undefined || !preset.keyRequired;
+    if (wanted && env.AI_PROVIDER !== 'groq') {
+      if (!env.AI_MODEL && !preset.model) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_MODEL'],
+          message: `is required for AI_PROVIDER=${env.AI_PROVIDER}`,
+        });
+      }
+      if (preset.protocol === 'openai' && !env.AI_BASE_URL && !preset.baseUrl) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_BASE_URL'],
+          message: `is required for AI_PROVIDER=${env.AI_PROVIDER}`,
+        });
+      }
+    }
     if (env.NODE_ENV === 'production' && env.JWT_SECRET.length < 32) {
       ctx.addIssue({
         code: 'custom',

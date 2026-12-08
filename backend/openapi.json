@@ -1164,6 +1164,55 @@
         ]
       }
     },
+    "/api/tasks/{id}/subtasks": {
+      "post": {
+        "operationId": "TasksController_createSubtasks",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSubtasksDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Adds several subtasks in one step: all of them or none. Any member of the project may do it.",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
     "/api/tasks/{id}": {
       "get": {
         "operationId": "TasksController_get",
@@ -1892,6 +1941,68 @@
         ],
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/ai/status": {
+      "get": {
+        "operationId": "AiController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatusDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/tasks/{id}/subtask-suggestions": {
+      "post": {
+        "operationId": "AiController_suggest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubtaskSuggestionsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest subtasks with an AI model; nothing is saved",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -2866,29 +2977,29 @@
             "nullable": true
           },
           "status": {
-            "type": "string",
             "enum": [
               "DONE",
               "TODO",
               "IN_PROGRESS"
-            ]
+            ],
+            "type": "string"
           },
           "priority": {
-            "type": "string",
             "enum": [
               "LOW",
               "MEDIUM",
               "HIGH",
               "URGENT"
-            ]
+            ],
+            "type": "string"
           },
           "type": {
-            "type": "string",
             "enum": [
               "TASK",
               "BUG",
               "STORY"
-            ]
+            ],
+            "type": "string"
           },
           "dueDate": {
             "format": "date-time",
@@ -3231,6 +3342,48 @@
           "project",
           "parent",
           "createdBy"
+        ]
+      },
+      "NewSubtaskDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "priority": {
+            "type": "string",
+            "description": "Defaults to MEDIUM.",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "CreateSubtasksDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewSubtaskDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "UpdateTaskDto": {
@@ -3688,6 +3841,62 @@
         },
         "required": [
           "count"
+        ]
+      },
+      "AiStatusDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where task texts are sent; null when AI features are off."
+          }
+        },
+        "required": [
+          "enabled",
+          "provider"
+        ]
+      },
+      "SubtaskSuggestionDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "URGENT"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "priority"
+        ]
+      },
+      "SubtaskSuggestionsDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtaskSuggestionDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       }
     }

@@ -13,3 +13,6 @@ process.env.DATABASE_URL =
   process.env.TEST_DATABASE_URL ??
   'postgresql://postgres:postgres@localhost:5434/flowsync_test';
 process.env.OUTBOX_POLL_INTERVAL_MS = '0';
+// A key in backend/.env must never make the tests call (and pay) a real model.
+process.env.AI_API_KEY = '';
+process.env.AI_PROVIDER = '';
