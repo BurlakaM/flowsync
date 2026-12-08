@@ -226,6 +226,28 @@ describe('accessibility (axe)', () => {
       await expectNoA11yViolations();
     });
 
+    it('the subtask suggestions dialog has no violations', async () => {
+      server.use(
+        http.get('*/api/ai/status', () =>
+          HttpResponse.json({ enabled: true, provider: 'groq' }),
+        ),
+        http.post('*/api/tasks/9/subtask-suggestions', () =>
+          HttpResponse.json({
+            items: [{ name: 'Reproduce', description: '', priority: 'HIGH' }],
+          }),
+        ),
+      );
+      const user = userEvent.setup();
+      renderApp('/tasks/9');
+      await user.click(
+        await screen.findByRole('button', { name: 'Suggest subtasks' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Generate' }));
+      await screen.findByLabelText('Name of suggestion 1');
+
+      await expectNoA11yViolations();
+    });
+
     it('the delete confirmation has no violations', async () => {
       const user = userEvent.setup();
       renderApp('/tasks/9');

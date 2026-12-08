@@ -15,4 +15,8 @@ export const handlers: RequestHandler[] = [
   http.get('*/api/notifications/unread-count', () =>
     HttpResponse.json({ count: 0 }),
   ),
+  // No language model by default, as on a server without a key; the AI tests turn it on.
+  http.get('*/api/ai/status', () =>
+    HttpResponse.json({ enabled: false, provider: null }),
+  ),
 ];

@@ -64,3 +64,8 @@ export interface TaskFilters {
   order: SortOrder;
   page: number;
 }
+
+export type AiStatus = Schemas['AiStatusDto'];
+export type SubtaskSuggestion = Schemas['SubtaskSuggestionDto'];
+export type SubtaskSuggestions = Schemas['SubtaskSuggestionsDto'];
+export type NewSubtask = Schemas['NewSubtaskDto'];

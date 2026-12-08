@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { useProjectTasks } from '../api/get-tasks';
+import { useAiStatus } from '../api/subtask-suggestions';
 import { useCreateSubtask } from '../api/task-mutations';
 import { BOARD_PAGE_SIZE } from '../constants';
 import type { TaskDetails, TaskFilters } from '../types';
 import { StatusSelect } from './status-select';
+import { SuggestSubtasksDialog } from './suggest-subtasks-dialog';
 
 interface SubtasksSectionProps {
   task: TaskDetails;
@@ -33,6 +35,8 @@ export function SubtasksSection({ task }: SubtasksSectionProps) {
   };
   const subtasks = useProjectTasks(task.projectId, filters, BOARD_PAGE_SIZE);
   const items = subtasks.data?.items ?? [];
+  // No button without a configured model: AI is an extra, the section works without it.
+  const ai = useAiStatus().data;
   const done = items.filter((item) => item.status === 'DONE').length;
 
   const submit = (event: FormEvent) => {
@@ -44,7 +48,7 @@ export function SubtasksSection({ task }: SubtasksSectionProps) {
 
   return (
     <section aria-labelledby="subtasks-heading" className="space-y-3">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
         <h2 id="subtasks-heading" className="text-lg font-semibold">
           {t('Subtasks')}
         </h2>
@@ -52,6 +56,11 @@ export function SubtasksSection({ task }: SubtasksSectionProps) {
           <span className="text-sm text-muted-foreground tabular-nums">
             {t('{{done}} of {{total}} done', { done, total: items.length })}
           </span>
+        )}
+        {ai?.enabled && ai.provider && (
+          <div className="ml-auto self-center">
+            <SuggestSubtasksDialog taskId={task.id} provider={ai.provider} />
+          </div>
         )}
       </div>
 

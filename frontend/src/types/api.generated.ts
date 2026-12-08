@@ -304,6 +304,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{id}/subtasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds several subtasks in one step: all of them or none. Any member of the project may do it. */
+        post: operations["TasksController_createSubtasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}": {
         parameters: {
             query?: never;
@@ -513,6 +530,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["NotificationsController_markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AiController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{id}/subtask-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggest subtasks with an AI model; nothing is saved */
+        post: operations["AiController_suggest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -836,6 +886,18 @@ export interface components {
             parent: components["schemas"]["TaskParentDto"] | null;
             createdBy: components["schemas"]["UserSummaryDto"] | null;
         };
+        NewSubtaskDto: {
+            name: string;
+            description?: string;
+            /**
+             * @description Defaults to MEDIUM.
+             * @enum {string}
+             */
+            priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+        };
+        CreateSubtasksDto: {
+            items: components["schemas"]["NewSubtaskDto"][];
+        };
         UpdateTaskDto: {
             name?: string;
             description?: string;
@@ -990,6 +1052,20 @@ export interface components {
         };
         UnreadCountDto: {
             count: number;
+        };
+        AiStatusDto: {
+            enabled: boolean;
+            /** @description Where task texts are sent; null when AI features are off. */
+            provider: string | null;
+        };
+        SubtaskSuggestionDto: {
+            name: string;
+            description: string;
+            /** @enum {string} */
+            priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+        };
+        SubtaskSuggestionsDto: {
+            items: components["schemas"]["SubtaskSuggestionDto"][];
         };
     };
     responses: never;
@@ -1594,6 +1670,31 @@ export interface operations {
             };
         };
     };
+    TasksController_createSubtasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSubtasksDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskResponseDto"][];
+                };
+            };
+        };
+    };
     TasksController_get: {
         parameters: {
             query?: never;
@@ -2026,6 +2127,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AiController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatusDto"];
+                };
+            };
+        };
+    };
+    AiController_suggest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtaskSuggestionsDto"];
+                };
             };
         };
     };

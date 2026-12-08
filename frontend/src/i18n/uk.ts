@@ -370,4 +370,18 @@ export const uk: Record<string, string> = {
   '{{actor}} added you to {{project}}':
     '{{actor}} додав(ла) вас до проєкту {{project}}',
   '{{actor}} did something ({{type}})': '{{actor}} зробив(ла) дещо ({{type}})',
+  // --- AI suggestions
+  'Suggest subtasks': 'Запропонувати підзадачі',
+  'The name, description and subtasks of this task, and names of similar tasks in the project, are sent to {{provider}}. Nothing is saved until you add it.':
+    'Назву, опис і підзадачі цієї задачі, а також назви схожих задач проєкту буде надіслано до {{provider}}. Нічого не зберігається, доки ви не додасте.',
+  'Thinking… this can take up to a minute.':
+    'Думаю… це може тривати до хвилини.',
+  'No new subtasks to suggest. Add more detail to the description and try again.':
+    'Немає нових підзадач для пропозиції. Додайте деталей в опис і спробуйте ще раз.',
+  Generate: 'Згенерувати',
+  'Include suggestion {{number}}': 'Додати пропозицію {{number}}',
+  'Name of suggestion {{number}}': 'Назва пропозиції {{number}}',
+  'Description of suggestion {{number}}': 'Опис пропозиції {{number}}',
+  'Priority of suggestion {{number}}': 'Пріоритет пропозиції {{number}}',
+  'Add selected ({{total}})': 'Додати вибрані ({{total}})',
 };
