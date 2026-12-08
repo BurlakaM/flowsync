@@ -112,6 +112,20 @@ A backup is taken before every deploy (`ops/deploy.sh`) and on a cron schedule (
 - **A suspicious sign-in:** `docker compose logs backend | grep -i "locked\|failed"`; have the user reset the password (this revokes all their sessions).
 - **A leak in git:** `./ops/security-scan.sh secrets`; treat the leak as final — change the secret, do not merely delete the file from history.
 
+## 11. Suggested subtasks fail, or cost too much
+
+The backend log has a warning with the provider, the kind of failure and the start of its answer; `ai_requests_total{outcome}` shows how often.
+
+| Outcome | Cause and action |
+|---|---|
+| `auth` | a wrong or revoked `AI_API_KEY` |
+| `bad_request` | usually a wrong `AI_MODEL` (models get retired) or a server without JSON schema support (`AI_JSON_MODE=object`) |
+| `rate_limited` | the provider's limit; free plans limit tokens per minute and per day |
+| `timeout`, `unavailable` | the provider is slow or down; the rest of the application is not affected |
+| `invalid_output` | the model does not keep the schema; try another model |
+
+To switch the feature off, remove `AI_API_KEY` (and set `AI_PROVIDER` back to `groq` if it was `ollama` or `custom`) and restart the backend: the button disappears.
+
 ## After every incident
 
 Record it in `docs/ARCHITECTURE_PLAN.md` (the log) or a separate post-mortem: what happened, how it was noticed, how it was fixed, what to do so it does not recur

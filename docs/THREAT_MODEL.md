@@ -20,6 +20,7 @@ storage or infrastructure.
 Internet ──► Caddy (TLS) ──► nginx (SPA, CSP) ──► API (NestJS) ──► PostgreSQL
  browser                                              │ ├──► Redis (mail queue, Socket.IO)
  (untrusted)                                          │ ├──► S3 (images)
+                                                      │ ├──► LLM provider (optional, outside our control)
                                                       │ └──► SMTP (email)
 The user's email is a separate channel we do not control (password reset and verification rely on it).
 ```
@@ -44,9 +45,12 @@ in the internal Docker network (only Caddy is open to the outside; the DB and Re
 | | Account enumeration | password reset and login do not reveal whether an email exists | registration answers `409` if the email is taken (accepted: otherwise registering is impossible) |
 | | Access to images | only through the API with a membership check; the object key is not given to the client; file type by bytes, SVG forbidden, up to 2 MB | — |
 | | Leaking metrics/Swagger | `/api/metrics` is closed by nginx (404) and optionally by a token; Swagger is disabled in production | — |
+| | Task text sent to an AI provider | off without a key; only the task, its subtask names and names of similar tasks of the same project are sent, and only when a person presses "Generate" after reading where it goes; task text is not logged | the provider's own retention rules apply (check them before real data) |
+| | Prompt injection in a task | user text is marked as data in the prompt; the only tool is read-only and bound to one project by the server; the answer must match a schema and a person approves it before anything is saved | a model can still be talked into poor suggestions |
 | **D** Denial of service | Request flooding | a global limit of 100/min per IP, stricter on authorization and email sending; `helmet`; file size limits | per-IP limits do not protect against a distributed attack (a CDN/WAF is needed) |
 | | A subscriber or Redis failure | the outbox retries delivery with backoff, `DEAD` + an alert; mail and sockets work without Redis | a single DB instance; no fault tolerance (the 99.5% SLO accounts for this) |
 | | Cascade from a slow SMTP | emails go to a queue (BullMQ) with retries, the request does not wait | — |
+| | Running up AI costs | 5 requests/min per IP, a daily quota per user counted before the call, a limit on output tokens and tool rounds, a time limit; token metrics | many accounts mean many quotas: set a spending limit at the provider |
 | **E** Elevation of privilege | An ordinary user becomes an admin | `@Roles(Role.ADMIN)` via a global guard; ADMIN does **not** bypass project access | — |
 | | Every new route "forgotten to close" | the global `JwtAuthGuard`: closed by default, only `@Public()` with a reason comment opens it | — |
 | | Supply chain | `npm audit`, Dependabot, **Trivy for images, gitleaks, CodeQL, an SBOM in CI**; images run as an unprivileged user | direct dependencies are not pinned by hash; the scanners' `latest` tags in the script |

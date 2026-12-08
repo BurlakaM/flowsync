@@ -122,6 +122,7 @@ Interactive documentation: Swagger at `/api/docs` (dev only); the full descripti
 | projects | `GET`/`POST /projects`, `GET`/`PATCH`/`DELETE /projects/:id`, `GET`/`POST /projects/:id/members`, `DELETE /projects/:id/members/:userId` |
 | tasks | `GET /tasks`, `GET`/`POST /projects/:id/tasks`, `GET`/`PATCH`/`DELETE /tasks/:id`, `POST /tasks/:id/move` (a column and a place in it) |
 | task links | `GET`/`POST /tasks/:id/links`, `DELETE /links/:id` |
+| AI | `GET /ai/status`, `POST /tasks/:id/subtask-suggestions` (suggests, saves nothing), `POST /tasks/:id/subtasks` (creates 1–10 subtasks, all or none) |
 | comments | `GET`/`POST /tasks/:id/comments`, `PATCH`/`DELETE /comments/:id` |
 | tags | `GET`/`POST /projects/:id/tags`, `PATCH`/`DELETE /tags/:id` |
 
@@ -140,6 +141,7 @@ After changing the API, update the description: `cd backend && npm run openapi:e
 
 - **Board.** The project page has a "List / Board" switch. Dragging a card between columns changes its status, and dropping it between two cards sets its place (the order is saved); every card also has a regular status picker.
 - **Subtasks and links.** A task can have subtasks (one level) with a progress bar, and can block, duplicate or relate to other tasks of the project; a task that waits for unfinished blockers is marked "Blocked", and circular blocking is refused.
+- **Suggested subtasks (AI).** On a task page "Suggest subtasks" asks a language model for ideas; you edit them and add the ones you want. Off until a key is set. The free default is Groq: create a key at <https://console.groq.com/keys>, put `AI_API_KEY=…` into `backend/.env` and restart the backend. Another provider is a change of variables, not of code (`backend/.env.example`). `cd backend && npm run ai:eval` checks the answer quality of the current model.
 - **Priority, type and due date.** Every task has a priority (low to urgent), a type (task, bug, story) and an optional due date (a whole day); overdue open tasks are highlighted and can be filtered.
 - **Task search.** Full-text (PostgreSQL): words from the title, description and comments, prefix matching (`log` finds `login`), all words must match. A "Best match" sort (`sortBy=relevance`).
 - **Permissions.** All the "who can do what" rules are described in one place: `backend/src/common/casl/app-ability.ts`.
@@ -183,6 +185,8 @@ from the migrations (without a new migration the build fails). `prisma migrate r
 | `backend/.env` | `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | optional: file storage (project images) in any S3-compatible service. Uploading is enabled when the key pair is set; without it everything else works and uploads answer `503`. The dev compose runs local storage with test keys |
 | `backend/.env` | `RATE_LIMIT_PER_MINUTE` | optional: requests per minute from one IP to the API (default 100; login and registration have their own stricter limits). Raised only for load tests |
 | `backend/.env` | `OUTBOX_POLL_INTERVAL_MS` | optional: how often the outbox relay looks for undelivered events, ms (default 2000; 0 disables the loop). Events are also delivered right after the request; the relay is only a safety net |
+| `backend/.env` | `AI_API_KEY`, `AI_PROVIDER`, `AI_MODEL`, `AI_BASE_URL` | optional: suggested subtasks. `AI_PROVIDER` is `groq` (default), `openrouter`, `ollama`, `gemini`, `openai`, `anthropic` or `custom`; `ollama` and `custom` need no key. Without a key the feature is off |
+| `backend/.env` | `AI_MAX_OUTPUT_TOKENS`, `AI_REASONING_EFFORT`, `AI_JSON_MODE`, `AI_TOOLS`, `AI_TIMEOUT_MS`, `AI_DAILY_LIMIT_PER_USER` | optional: tuning of the above (defaults and explanations in `backend/.env.example`) |
 | `backend/.env` | `METRICS_TOKEN`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `SENTRY_DSN` | optional: observability (a token for `/api/metrics`, where to send traces, Sentry). Disabled without them; see `docs/OPERATIONS.md` |
 | `frontend/.env` | `VITE_SENTRY_DSN` | optional: error reports from the browser (baked in at build time; the host must be added to the CSP) |
 | `backend/.env` | `TEST_DATABASE_URL` | optional: the DB for e2e (default `localhost:5434/flowsync_test`) |
