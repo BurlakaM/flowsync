@@ -19,6 +19,7 @@ export { BlockedBadge, SubtaskProgress } from './components/task-badges';
 export { SubtasksSection } from './components/subtasks-section';
 export { LinksSection } from './components/links-section';
 export { TagChip } from './components/tag-chip';
+export { DueDate } from './components/due-date';
 export {
   BOARD_PAGE_SIZE,
   PRIORITY_LABELS,

@@ -14,6 +14,7 @@ import { CommentsSection } from '@/features/comments';
 import { useProject, useRefreshProjects } from '@/features/projects';
 import {
   DeleteTaskDialog,
+  DueDate,
   LinksSection,
   PRIORITY_LABELS,
   PriorityIcon,
@@ -21,7 +22,6 @@ import {
   SubtasksSection,
   TagChip,
   TaskFormDialog,
-  TaskMeta,
   TYPE_LABELS,
   useTags,
   useRefreshTasks,
@@ -163,7 +163,7 @@ export default function TaskRoute() {
                 <div className="space-y-1.5">
                   <dt className="text-muted-foreground">{t('Due date')}</dt>
                   <dd>
-                    {data.dueDate ? <TaskMeta task={data} /> : t('No due date')}
+                    {data.dueDate ? <DueDate task={data} /> : t('No due date')}
                   </dd>
                 </div>
                 <div className="space-y-1.5">

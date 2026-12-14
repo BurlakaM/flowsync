@@ -19,7 +19,7 @@ export function EmailVerificationBanner() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-status-progress-soft px-4 py-3 text-sm ring-1 ring-border"
+      className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-status-progress-soft px-4 py-3 text-sm ring-1 ring-border"
     >
       <MailWarning aria-hidden="true" className="size-4 shrink-0" />
       <p className="min-w-0 flex-1">

@@ -75,6 +75,30 @@ beforeEach(() => {
 });
 
 describe('task page', () => {
+  it('shows only the date under "Due date", not the priority and type again', async () => {
+    server.use(
+      http.get('*/api/tasks/9', () =>
+        HttpResponse.json({
+          ...taskDetails,
+          priority: 'HIGH',
+          type: 'STORY',
+          dueDate: '2030-12-18T23:59:59.999Z',
+        }),
+      ),
+    );
+    renderApp('/tasks/9');
+
+    const term = await screen.findByText('Due date');
+
+    expect(term.nextElementSibling).toHaveTextContent('Dec 18, 2030');
+    expect(screen.getAllByRole('img', { name: 'Priority: High' })).toHaveLength(
+      1,
+    );
+    expect(
+      screen.queryByRole('img', { name: 'Type: Story' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows the details of the task with a link back to its project', async () => {
     server.use(http.get('*/api/tasks/9', () => HttpResponse.json(taskDetails)));
     renderApp('/tasks/9');

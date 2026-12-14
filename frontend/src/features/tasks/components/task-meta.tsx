@@ -1,10 +1,9 @@
-import { CalendarClock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { PRIORITY_LABELS, TYPE_LABELS } from '../constants';
 import type { Task, TaskPriority } from '../types';
-import { formatDueDate, isOverdue } from '../utils/due-date';
 import { PRIORITY_ICONS, TYPE_ICONS } from '../utils/task-icons';
+import { DueDate } from './due-date';
 
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
   LOW: 'text-muted-foreground',
@@ -44,7 +43,6 @@ interface TaskMetaProps {
 export function TaskMeta({ task, className }: TaskMetaProps) {
   const { t } = useTranslation();
   const TypeIcon = TYPE_ICONS[task.type];
-  const overdue = isOverdue(task);
   const showsAnything =
     task.priority !== 'MEDIUM' || TypeIcon || task.dueDate !== null;
   if (!showsAnything) return null;
@@ -64,20 +62,7 @@ export function TaskMeta({ task, className }: TaskMetaProps) {
           className="size-4 shrink-0"
         />
       )}
-      {task.dueDate && (
-        <span
-          className={cn(
-            'flex items-center gap-1 tabular-nums',
-            overdue && 'font-medium text-destructive',
-          )}
-        >
-          <CalendarClock aria-hidden="true" className="size-3.5" />
-          <time dateTime={task.dueDate.slice(0, 10)}>
-            {formatDueDate(task.dueDate)}
-          </time>
-          {overdue && <span>{t('Overdue')}</span>}
-        </span>
-      )}
+      <DueDate task={task} />
     </div>
   );
 }
