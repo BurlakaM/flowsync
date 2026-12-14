@@ -14,8 +14,9 @@ export function ProjectImage({ project, className }: ProjectImageProps) {
   const { t } = useTranslation();
   const image = useProjectImage(project);
   const url = image.data;
+  // Positioned, so that it is painted over the positioned cover that it overlaps.
   const box = cn(
-    'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-lg font-semibold shadow-sm ring-1 ring-black/5',
+    'relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-lg font-semibold shadow-sm ring-1 ring-black/5',
     className,
   );
 
